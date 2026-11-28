@@ -28,7 +28,7 @@ uv run --directory server mh analyze "<youtube link | audio file>" [--simple] [-
                                                 # chord sheet + Analysis JSON (data dir\analyses)
 $env:MH_NETWORK_TESTS="1"; uv run --directory server pytest -q   # also the YouTube download test
 uv lock --directory server --upgrade-package yt-dlp              # when YouTube downloads break
-uv run --directory server music-helper-server   # start the server (0.0.0.0:8443, HTTP until A1)
+uv run --directory server music-helper-server   # start the server: https://gill:8443/ (0.0.0.0:8443)
 .\scripts\fetch-models.ps1                      # model weights -> server\models (sha256-checked)
 ```
 
@@ -67,6 +67,10 @@ v0.1:
 `R52W70HLCCM` when plugged in.
 
 ## Hard rules
+
+- **Open the app as `https://gill:8443`, not by IP**: YouTube refuses to embed videos (error 150)
+  in pages whose origin is an IP address. The router's DNS resolves `gill` for the tablet; the
+  mkcert certificate covers `gill`. (`127.0.0.1` below is for API calls, scripts and tests.)
 
 - **`127.0.0.1`, never `localhost`**, in URLs and DSNs (IPv6 resolution can hang on Windows).
 - **Stop the dev server before `uv sync` / `uv add`**: a running process locks files on Windows.

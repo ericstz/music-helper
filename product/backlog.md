@@ -534,17 +534,19 @@ Dev-setup frontend rules (Tailwind 4, SWR, lucide-react, ESLint flat, TS strict)
 - [x] Adding a link shows progress and opens the song when done
 
 ### D2 · Song view synced with YouTube
-status: backlog
+status: done
 priority: P1
 labels: web
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 YouTube IFrame player (or audio only), NOW/NEXT chord, beat grid with real bars following the player, tap a beat to seek.
 
 #### Done when
-- [ ] The grid follows playback within one beat; tapping a beat seeks
-- [ ] Screenshots at 1200x2000 and 2000x1200 look right
+- [x] The grid follows playback within one beat; tapping a beat seeks
+- [x] Screenshots at 1200x2000 and 2000x1200 look right
 
 ### D3 · Diagrams and practice controls
 status: backlog
@@ -565,7 +567,7 @@ priority: P2
 labels: web, setup
 created: 2026-11-28
 
-Needs A1 (HTTPS).
+Needs A1 (HTTPS). Install the PWA from `https://gill:8443` (not the IP: YouTube refuses embeds on IP origins, see plan section 6).
 
 #### Goal
 The app installs on the tablet, appears in the YouTube app's Share menu, and the PC server starts from a desktop shortcut.

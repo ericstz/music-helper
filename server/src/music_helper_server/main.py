@@ -24,8 +24,9 @@ def run() -> None:
     settings = get_settings()
     certs = settings.cert_files
     scheme = "https" if certs else "http"
-    for ip in lan_addresses() or ["127.0.0.1"]:
-        print(f"Music Helper: {scheme}://{ip}:{settings.port}/", flush=True)
+    # the host name first: YouTube refuses to embed videos in pages opened by IP address
+    for host in [socket.gethostname().lower(), *lan_addresses()]:
+        print(f"Music Helper: {scheme}://{host}:{settings.port}/", flush=True)
     uvicorn.run(
         "music_helper_server.app:create_app",
         factory=True,

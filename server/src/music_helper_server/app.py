@@ -1,6 +1,6 @@
 """FastAPI application: the tablet's API (docs/plan-pc-backend.md section 3, stories C1/C2).
 
-GET    /api/health                  status, GPU, pending jobs
+GET    /api/health                  status, GPU, pending jobs, PC host name
 POST   /api/songs        {url}      analyze a YouTube link -> 202 {job} (or 200 {song} if known)
 POST   /api/songs/upload (file)     analyze an uploaded audio/video file -> 202 {job}
 GET    /api/jobs/{id}               job state
@@ -15,6 +15,7 @@ DELETE /api/songs/{id}
 import asyncio
 import json
 import mimetypes
+import socket
 import uuid
 from collections.abc import AsyncIterator, Callable
 from functools import lru_cache
@@ -43,6 +44,7 @@ class Health(BaseModel):
     cuda: bool
     gpu: str | None
     pending_jobs: int
+    host: str  # PC name: YouTube refuses embeds on pages opened by IP address
 
 
 class Job(BaseModel):
@@ -154,6 +156,7 @@ def create_app(
             cuda=dev.cuda,
             gpu=dev.gpu,
             pending_jobs=jobs.pending(),
+            host=socket.gethostname().lower(),
         )
 
     @app.post("/api/songs", status_code=202)

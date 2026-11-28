@@ -13,6 +13,20 @@
   --color-accent-ink: #052420;
   --color-warm: #f2a541;
   --color-danger: #ef6b6b;
+
+  /* one colour per chord root (C = 0), in circle-of-fifths order so neighbouring chords differ */
+  --color-chord-0: #3fb6a8;
+  --color-chord-7: #5b8def;
+  --color-chord-2: #f2a541;
+  --color-chord-9: #e0607e;
+  --color-chord-4: #8e7cf0;
+  --color-chord-11: #66bb6a;
+  --color-chord-6: #4fc3f7;
+  --color-chord-1: #ff8a65;
+  --color-chord-8: #ba68c8;
+  --color-chord-3: #d4c04a;
+  --color-chord-10: #4db6ac;
+  --color-chord-5: #9ccc65;
   --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
 }
 

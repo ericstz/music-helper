@@ -12,6 +12,7 @@ def test_health_reports_status_and_device() -> None:
     assert body["status"] == "ok"
     assert isinstance(body["cuda"], bool)
     assert (body["gpu"] is None) == (not body["cuda"])
+    assert body["host"]
 
 
 def test_cli_info_runs() -> None:

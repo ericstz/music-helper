@@ -69,6 +69,7 @@ export interface Health {
   cuda: boolean
   gpu: string | null
   pending_jobs: number
+  host: string
 }
 
 export interface AnalyzeResponse {

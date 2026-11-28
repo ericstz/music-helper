@@ -167,6 +167,7 @@ Model weights are downloaded by `scripts\fetch-models.ps1` into a gitignored fol
 | Server reachable from the tablet | Server listens on `0.0.0.0:8443`. Windows Defender inbound rule: TCP 8443, **Private** profile, remote address `192.168.50.0/24` only (admin PowerShell; I print the command) | You |
 | Stable address | DHCP reservation for this PC on your router | You |
 | HTTPS (PWA install, Share target, microphone) | **mkcert** (decision 2): a local CA + a certificate for `192.168.50.44`. Install the CA on the tablet once (Settings → Security → Install certificate → CA certificate) and check Chrome on Android 14 trusts it | Me, plus the tablet step for you |
+| App address (found in D2) | **`https://gill:8443`**: YouTube refuses embeds (error 150) when the page origin is an IP address. The router's DNS resolves `gill`; the certificate also covers `gill`. Opened by IP, the song view falls back to the analyzed audio and links to the `gill` address. The PWA (D4) must be installed from `https://gill:8443` | Done |
 | Auth | LAN only and firewall-restricted, so none at first. Optional shared token in `.env` | — |
 
 ## 7. How we verify (same discipline as v0.1)

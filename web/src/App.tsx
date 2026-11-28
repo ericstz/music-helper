@@ -6,18 +6,22 @@ import { go, useRoute } from './router'
 
 export default function App() {
   const route = useRoute()
+  const song = route.name === 'song'
   return (
-    <div className="mx-auto max-w-6xl px-6 py-6">
-      <header className="mb-8 flex items-center gap-4">
+    // full-height shell: the song view lays out its grid in the remaining height
+    <div className="mx-auto flex h-dvh max-w-6xl flex-col px-6 pt-4">
+      <header className={`flex shrink-0 items-center gap-4 ${song ? 'mb-3' : 'mb-8'}`}>
         <button onClick={go.library} className="flex items-center gap-3" aria-label="Music Helper home">
-          <Music4 className="text-accent" size={30} aria-hidden />
-          <h1 className="text-2xl font-bold tracking-tight">Music Helper</h1>
+          <Music4 className="text-accent" size={song ? 24 : 30} aria-hidden />
+          <h1 className={`${song ? 'text-lg' : 'text-2xl'} font-bold tracking-tight`}>Music Helper</h1>
         </button>
         <div className="ml-auto">
           <StatusPill />
         </div>
       </header>
-      <main>{route.name === 'song' ? <SongPage id={route.id} /> : <LibraryPage />}</main>
+      <main className={`min-h-0 flex-1 ${song ? '' : 'overflow-y-auto pb-8'}`}>
+        {song ? <SongPage id={route.id} /> : <LibraryPage />}
+      </main>
     </div>
   )
 }
