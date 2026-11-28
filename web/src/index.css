@@ -13,6 +13,7 @@
   --color-accent-ink: #052420;
   --color-warm: #f2a541;
   --color-danger: #ef6b6b;
+  --color-good: #5cc46b; /* play-along scoring: right chord (warm = close, danger = miss) */
 
   /* one colour per chord root (C = 0), in circle-of-fifths order so neighbouring chords differ */
   --color-chord-0: #3fb6a8;

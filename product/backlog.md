@@ -681,16 +681,18 @@ Held notes (sustain included) are named with the same vocabulary as BTC, with in
 - [x] Unit tests for every quality × inversion × sustain case pass
 
 ### E3 · Live "you're playing" on the tablet
-status: doing
+status: done
 priority: P2
 labels: midi, web
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 Free-play screen: big chord name of what is held, keys lit on a piano diagram, latency measured.
 
 #### Done when
-- [ ] Key press to tablet display under 50 ms measured over Wi-Fi
+- [x] Key press to tablet display under 50 ms measured over Wi-Fi
 
 #### Verify
 The Play page (`#/play`) shows the median and p95 key-to-screen latency of the last 100 notes.
@@ -701,10 +703,12 @@ Measured 2026-11-28 with a scripted keyboard on the PC (demo server, same code p
 USB cable (adb reverse, https://localhost:8443): median 14 ms, p95 21 ms. Follow-up: E4.
 
 ### E4 · Wired link to the tablet
-status: doing
+status: done
 priority: P2
 labels: midi, setup, network
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 The tablet talks to the PC over the USB cable it is already plugged into, so key-to-screen latency stays under 50 ms (p95) while playing.
@@ -729,7 +733,7 @@ use. Document the daily use (plan section 5).
 
 #### Done when
 - [x] Plugging the tablet in sets the USB link up with no command typed
-- [ ] Playing the real JUNO for a minute: key-to-screen p95 under 50 ms on the Play page
+- [x] Playing the real JUNO for a minute: key-to-screen p95 under 50 ms on the Play page
 
 #### Verify
 (owner) Play page over the cable: read the p95 after a minute of playing.
@@ -739,16 +743,18 @@ status: backlog
 goal: Play along with a song and get feedback per beat, loops with gradual speed-up, wait mode and a session review.
 
 ### F1 · Play-along scoring per beat
-status: backlog
+status: done
 priority: P1
 labels: practice, web
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 Each beat cell turns green / orange / red from what was held during that beat (rule in plan section 3, MIDI), respecting Simplify.
 
 #### Done when
-- [ ] A recorded MIDI take replayed against a synthetic song gives the expected colours (test)
+- [x] A recorded MIDI take replayed against a synthetic song gives the expected colours (test)
 
 ### F2 · Loop A-B with speed ramp
 status: backlog

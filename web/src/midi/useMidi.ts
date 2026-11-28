@@ -29,7 +29,16 @@ export function midiSocketUrl(loc: Pick<Location, 'protocol' | 'host'> = window.
   return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws/midi`
 }
 
-export function useMidi(): MidiState {
+export type MidiEvent = Extract<ServerMessage, { type: 'note' } | { type: 'pedal' }>
+
+interface Options {
+  /** connect only while true (default true) */
+  enabled?: boolean
+  /** every note / pedal event, with how long ago the PC received it (clock-synced, ms) */
+  onEvent?: (event: MidiEvent, ageMs: number) => void
+}
+
+export function useMidi({ enabled = true, onEvent }: Options = {}): MidiState {
   const [state, setState] = useState<MidiState>({
     connection: 'connecting',
     keyboard: null,
@@ -40,8 +49,13 @@ export function useMidi(): MidiState {
   const clock = useRef<ClockSample[]>([])
   const latencies = useRef<number[]>([])
   const pendingT = useRef<number | null>(null) // server time of the event not yet on screen
+  const eventHandler = useRef(onEvent)
+  useEffect(() => {
+    eventHandler.current = onEvent
+  }, [onEvent])
 
   useEffect(() => {
+    if (!enabled) return
     let ws: WebSocket | null = null
     let closed = false
     let retry: number | undefined
@@ -68,6 +82,8 @@ export function useMidi(): MidiState {
           return
         }
         pendingT.current = msg.t
+        const sync = bestOffset(clock.current)
+        eventHandler.current?.(msg, sync ? Date.now() + sync.offset - msg.t : 0)
         setState((s) => ({ ...s, held: msg.held, chord: msg.chord ?? null }))
       }
       ws.onclose = () => {
@@ -84,7 +100,7 @@ export function useMidi(): MidiState {
       window.clearInterval(ping)
       ws?.close()
     }
-  }, [])
+  }, [enabled])
 
   // once the new notes are drawn: how long since the PC received the key press
   useEffect(() => {

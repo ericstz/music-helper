@@ -16,6 +16,7 @@ import type { PlayerHandle, PlayerMode } from '../player/types'
 import { usePlaybackClock } from '../player/usePlaybackClock'
 import { videoIdOf } from '../player/videoId'
 import { YouTubePlayer } from '../player/YouTubePlayer'
+import { usePractice } from '../practice/usePractice'
 import { go } from '../router'
 
 const MODE_KEY = 'mh.playerMode'
@@ -146,6 +147,20 @@ function SongView({ song }: { song: SongDetail }) {
   const bars = useMemo(() => buildBars(a.beats.length, a.downbeats, a.beats_per_bar), [a])
   const next = nextChange(chords, beatIndex)
 
+  // play-along scoring on the JUNO (story F1): piano, so Transpose counts and the capo does not
+  const [scoring, setScoring] = useState(false)
+  const scoreShown = useMemo(() => shownChords(a, settings, 'piano'), [a, settings])
+  const scoreFull = useMemo(() => shownChords(a, { ...settings, simplify: false }, 'piano'), [a, settings])
+  const actualSpeed = mode === 'video' && videoRate ? videoRate.rate : settings.speed
+  const practice = usePractice({
+    enabled: scoring,
+    player,
+    beats: a.beats,
+    shown: scoreShown,
+    full: scoreFull,
+    rate: actualSpeed,
+  })
+
   const seek = useCallback((t: number) => player.current?.seek(t), [])
   const toggle = useCallback(() => {
     const p = player.current
@@ -222,6 +237,12 @@ function SongView({ song }: { song: SongDetail }) {
           speeds={useVideo && videoRate?.speeds.length ? videoRate.speeds : SPEEDS}
           onChange={changeSettings}
           onInstrument={chooseInstrument}
+          scoring={
+            scoring
+              ? { summary: practice.summary, keyboard: practice.midi.keyboard?.state === 'connected' ? practice.midi.keyboard.port : null }
+              : null
+          }
+          onScoring={(on) => setScoring(on)}
         />
       </div>
       <div className="min-h-0 flex-1">
@@ -230,6 +251,7 @@ function SongView({ song }: { song: SongDetail }) {
           chords={chords}
           names={names}
           currentBeat={beatIndex}
+          grades={scoring ? practice.grades : undefined}
           onSeekBeat={(b) => {
             seek(a.beats[b])
             player.current?.play()

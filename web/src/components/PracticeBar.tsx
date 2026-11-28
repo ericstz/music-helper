@@ -2,6 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { INSTRUMENTS, type Instrument } from '../music/instruments'
 import { SPEEDS, type PracticeSettings } from '../music/practice'
+import type { PassSummary } from '../practice/score'
 
 interface Props {
   settings: PracticeSettings
@@ -14,6 +15,9 @@ interface Props {
   speeds?: readonly number[]
   onChange: (patch: Partial<PracticeSettings>) => void
   onInstrument: (instrument: Instrument) => void
+  /** play-along scoring (story F1): null when off */
+  scoring?: { summary: PassSummary; keyboard: string | null } | null
+  onScoring?: (on: boolean) => void
 }
 
 const NAMES: Record<Instrument, string> = { piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele' }
@@ -21,7 +25,17 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
 const percent = (r: number) => `${Math.round(r * 100)}%`
 
 /** Transpose, capo, speed and Simplify for this song (saved on the PC), and the diagram instrument. */
-export function PracticeBar({ settings, instrument, soundingKey, actualSpeed, speeds = SPEEDS, onChange, onInstrument }: Props) {
+export function PracticeBar({
+  settings,
+  instrument,
+  soundingKey,
+  actualSpeed,
+  speeds = SPEEDS,
+  onChange,
+  onInstrument,
+  scoring = null,
+  onScoring,
+}: Props) {
   const { transpose, capo, simplify } = settings
   // step from the speed you hear
   const slower = [...speeds].reverse().find((s) => s < actualSpeed - 1e-6)
@@ -72,6 +86,18 @@ export function PracticeBar({ settings, instrument, soundingKey, actualSpeed, sp
         Simplify
       </button>
       {soundingKey && <span className="text-muted">Key: {soundingKey}</span>}
+      {onScoring && (
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => onScoring(!scoring)}
+            aria-pressed={!!scoring}
+            className={`rounded-lg border px-3 py-1.5 ${scoring ? 'border-good bg-good/15 text-good' : 'border-line text-muted'}`}
+          >
+            Score
+          </button>
+          {scoring && <ScoreLine summary={scoring.summary} keyboard={scoring.keyboard} />}
+        </div>
+      )}
     </div>
   )
 }
@@ -96,5 +122,19 @@ function Stepper(props: { label: string; value: ReactNode; onDown?: () => void; 
         <Plus size={18} aria-hidden />
       </button>
     </div>
+  )
+}
+
+function ScoreLine({ summary, keyboard }: { summary: PassSummary; keyboard: string | null }) {
+  if (!keyboard) return <span className="text-warm">No keyboard: plug in the JUNO</span>
+  const graded = summary.good + summary.close + summary.miss
+  if (!graded) return <span className="text-muted">Play along on the {keyboard}</span>
+  return (
+    <span className="tabular-nums" data-testid="score">
+      <span className="font-semibold text-good">{Math.round(summary.accuracy * 100)}%</span>{' '}
+      <span className="text-muted">
+        ({summary.good} right · {summary.close} close · {summary.miss} missed)
+      </span>
+    </span>
   )
 }

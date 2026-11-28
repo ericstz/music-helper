@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { rootOf } from '../music/chords'
 import { barsPerRow, type Bar } from '../music/grid'
+import type { Grade } from '../practice/score'
 
 interface Props {
   bars: Bar[]
@@ -10,6 +11,14 @@ interface Props {
   names: string[]
   currentBeat: number
   onSeekBeat: (beat: number) => void
+  /** play-along scoring per beat (story F1), when on */
+  grades?: (Grade | null | undefined)[]
+}
+
+const GRADE_COLOUR: Record<Grade, string> = {
+  good: 'var(--color-good)',
+  close: 'var(--color-warm)',
+  miss: 'var(--color-danger)',
 }
 
 const FOLLOW_PAUSE_MS = 4000 // after the user scrolls, stop following playback for a moment
@@ -21,7 +30,7 @@ function tint(label: string | undefined, alpha: number): CSSProperties | undefin
 }
 
 /** Bars of beats; the playing beat is highlighted and kept in view; tap a beat to jump there. */
-export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat }: Props) {
+export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat, grades }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(1200)
   const lastUserScroll = useRef(0)
@@ -71,17 +80,22 @@ export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat }: Prop
                   const changed = beat === 0 || chords[beat] !== chords[beat - 1]
                   const firstInBar = bar.cells.findIndex((c) => c !== null) === k
                   const current = beat === currentBeat
+                  const grade = grades?.[beat] ?? null
                   return (
                     <button
                       key={k}
                       onClick={() => onSeekBeat(beat)}
-                      aria-label={`Beat ${beat + 1}: ${names[beat]}`}
+                      aria-label={`Beat ${beat + 1}: ${names[beat]}${grade ? `, ${grade}` : ''}`}
+                      data-grade={grade ?? undefined}
                       aria-current={current ? 'true' : undefined}
                       className={`relative flex flex-1 items-center border-l border-line/50 pl-3 text-left first:border-l-0 ${
                         current ? 'bg-accent text-accent-ink' : ''
                       }`}
                       style={current ? undefined : tint(chords[beat], changed ? 16 : 7)}
                     >
+                      {grade && (
+                        <span className="absolute inset-x-1 bottom-1 h-1.5 rounded-full" style={{ background: GRADE_COLOUR[grade] }} aria-hidden />
+                      )}
                       {changed && !current && (
                         <span className="absolute inset-y-0 left-0 w-1" style={tint(chords[beat], 100)} aria-hidden />
                       )}
