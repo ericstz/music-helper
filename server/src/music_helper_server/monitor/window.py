@@ -120,7 +120,7 @@ class Monitor:
         grid = tk.Frame(r, bg=BG)
         grid.pack(fill="x", padx=20)
         self.metric_values: list[tuple[tk.Label, tk.Label]] = []
-        for i in range(6):
+        for i in range(len(metrics_view(None))):
             row, col = divmod(i, 2)
             cell = tk.Frame(grid, bg=BG)
             cell.grid(row=row, column=col, sticky="we", padx=(0, 24), pady=4)

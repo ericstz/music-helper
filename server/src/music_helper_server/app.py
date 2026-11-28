@@ -4,6 +4,7 @@ GET    /api/health                  status, GPU, pending jobs, PC host name
 GET    /api/status                  for the PC monitor: uptime, GPU memory, jobs, library, LAN clients
 POST   /api/shutdown                stop the server gracefully (from this PC only: the monitor's Stop)
 GET    /share?title&text&url        Android Share target (PWA manifest) -> /#/share?... in the web app
+WS     /ws/midi                     keyboard state, then note / pedal events with the notes held
 POST   /api/songs        {url}      analyze a YouTube link -> 202 {job} (or 200 {song} if known)
 POST   /api/songs/upload (file)     analyze an uploaded audio/video file -> 202 {job}
 GET    /api/jobs/{id}               job state
@@ -22,14 +23,25 @@ import mimetypes
 import os
 import signal
 import socket
+import sys
 import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import (
+    FastAPI,
+    File,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)  # fmt: skip
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -39,6 +51,7 @@ from music_helper_server.activity import CONNECTED_S, Activity, is_local
 from music_helper_server.config import Settings, get_settings
 from music_helper_server.gpu import DeviceInfo, device_info
 from music_helper_server.jobs import FINAL, AnalyzerLike, Downloader, JobManager
+from music_helper_server.midi.hub import Message, MidiHub
 from music_helper_server.pipeline.analysis import Analysis
 from music_helper_server.sources.youtube import download_audio, video_id
 from music_helper_server.store import Song, Store
@@ -52,6 +65,12 @@ AUDIO_TYPES = {".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg",
                ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg"}  # fmt: skip
 
 
+class Keyboard(BaseModel):
+    state: str  # disabled | disconnected | connected | busy | error
+    port: str | None
+    error: str | None
+
+
 class Health(BaseModel):
     status: str
     version: str
@@ -59,6 +78,7 @@ class Health(BaseModel):
     gpu: str | None
     pending_jobs: int
     host: str  # PC name: YouTube refuses embeds on pages opened by IP address
+    keyboard: Keyboard
 
 
 class ClientInfo(BaseModel):
@@ -90,6 +110,7 @@ class Status(BaseModel):
     songs: int
     data_mb: float  # library, YouTube cache, uploads
     clients: list[ClientInfo]  # LAN devices seen in the last hour, most recent first
+    keyboard: Keyboard
     requests_per_minute: int  # not counting /api/status itself
 
 
@@ -182,11 +203,29 @@ def _folder_mb(path: Path) -> float:
     return round(total / 2**20, 1)
 
 
+async def _receive(ws: WebSocket, replies: asyncio.Queue[Message]) -> None:
+    """Answers the client's pings (clock sync for latency measurement); returns on disconnect.
+
+    {"type": "ping", "t0": <client ms>} -> {"type": "pong", "t0": ..., "t": <server ms>}
+    """
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        while True:
+            text = await ws.receive_text()
+            try:
+                msg = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("type") == "ping":
+                pong = {"type": "pong", "t0": msg.get("t0"), "t": round(time.time() * 1000, 1)}
+                replies.put_nowait(pong)
+
+
 def create_app(
     settings: Settings | None = None,
     analyzer_factory: Callable[[], AnalyzerLike] | None = None,
     downloader: Downloader | None = None,
     shutdown: Callable[[], None] | None = None,
+    midi: MidiHub | None = None,
 ) -> FastAPI:
     """`shutdown` stops the process (default: SIGINT to itself, which uvicorn handles gracefully)."""
     s = settings or get_settings()
@@ -202,7 +241,25 @@ def create_app(
         store=store, cache_dir=s.data_dir / "youtube", analyzer_factory=analyzer_factory,
         downloader=downloader or download_audio,
     )  # fmt: skip
-    app = FastAPI(title="Music Helper", version=__version__)
+    if midi is None:
+        backend = None
+        if s.midi_enabled and sys.platform == "win32":
+            from music_helper_server.midi.winmm import WinMMBackend
+
+            backend = WinMMBackend()
+        from music_helper_server.midi.chords import name_chord
+
+        midi = MidiHub(backend, want=s.midi_port, chord_namer=name_chord)
+    hub = midi
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        hub.start()
+        yield
+        hub.stop()
+
+    app = FastAPI(title="Music Helper", version=__version__, lifespan=lifespan)
+    app.state.midi = hub
     app.state.store = store
     app.state.jobs = jobs
     activity = Activity()
@@ -240,6 +297,7 @@ def create_app(
             gpu=dev.gpu,
             pending_jobs=jobs.pending(),
             host=socket.gethostname().lower(),
+            keyboard=Keyboard.model_validate(hub.keyboard()),
         )
 
     @app.get("/api/status")
@@ -272,6 +330,7 @@ def create_app(
                 for c in activity.clients(now)
             ],
             requests_per_minute=activity.requests_per_minute(now),
+            keyboard=Keyboard.model_validate(hub.keyboard()),
         )
 
     @app.post("/api/shutdown", status_code=202)
@@ -366,6 +425,38 @@ def create_app(
         if not store.delete(song_id):
             raise HTTPException(404, "unknown song")
         return Response(status_code=204)
+
+    @app.websocket("/ws/midi")
+    async def midi_events(ws: WebSocket) -> None:
+        """Keyboard state and held notes first, then every note / pedal event as it happens.
+
+        Every event carries `t`, the server time it arrived (ms); clients ping for the clock offset
+        and measure key-to-display latency (story E3)."""
+        await ws.accept()
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[Message] = asyncio.Queue(maxsize=1000)
+
+        def push(msg: Message) -> None:  # on the MIDI thread
+            loop.call_soon_threadsafe(lambda: None if queue.full() else queue.put_nowait(msg))
+
+        unsubscribe = hub.subscribe(push)
+        receiver = asyncio.ensure_future(_receive(ws, queue))
+        try:
+            await ws.send_json(hub.snapshot())
+            while True:
+                getter = asyncio.ensure_future(queue.get())
+                done, _ = await asyncio.wait(
+                    {getter, receiver}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if receiver in done:
+                    getter.cancel()
+                    break
+                await ws.send_json(getter.result())
+        except WebSocketDisconnect, RuntimeError:
+            pass  # the tablet went away
+        finally:
+            unsubscribe()
+            receiver.cancel()
 
     @app.get("/share", include_in_schema=False)
     def share(request: Request) -> RedirectResponse:

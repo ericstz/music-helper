@@ -65,6 +65,12 @@ export interface SongDetail extends SongSummary {
   analysis: Analysis
 }
 
+export interface KeyboardInfo {
+  state: 'disabled' | 'disconnected' | 'connected' | 'busy' | 'error'
+  port: string | null
+  error: string | null
+}
+
 export interface Health {
   status: string
   version: string
@@ -72,6 +78,7 @@ export interface Health {
   gpu: string | null
   pending_jobs: number
   host: string
+  keyboard: KeyboardInfo
 }
 
 export interface AnalyzeResponse {

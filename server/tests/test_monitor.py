@@ -93,7 +93,14 @@ def test_metrics() -> None:
         "Analysis time": "avg 14.2 s · last 12.1 s",
         "Library": "11 songs · 2.1 GB",
         "Requests": "18 / min",
+        "Keyboard": "–",  # noqa: RUF001 (no keyboard field: older server)
     }
+    kb = {"state": "connected", "port": "JUNO-DS", "error": None}
+    assert dict(metrics_view({**STATUS, "keyboard": kb}))["Keyboard"] == "JUNO-DS · connected"
+    busy = {"state": "busy", "port": "JUNO-DS", "error": "MIDI port busy"}
+    assert (
+        dict(metrics_view({**STATUS, "keyboard": busy}))["Keyboard"] == "JUNO-DS · MIDI port busy"
+    )
     assert all(v == NO_VALUE for _, v in metrics_view(None))
     assert (duration(5), duration(125), duration(3600 * 2 + 60)) == ("5 s", "2 min", "2 h 01 min")
 

@@ -1,15 +1,18 @@
-// Hash routing (#/, #/song/<id>, #/share?...): no server-side fallback needed, works from the PWA.
+// Hash routing (#/, #/song/<id>, #/play, #/share?...): no server-side fallback needed, works from the PWA.
 import { useSyncExternalStore } from 'react'
 
 export type Route =
   | { name: 'library' }
   | { name: 'song'; id: string }
+  /** free play: the chord held on the keyboard */
+  | { name: 'play' }
   /** what another app shared (Android Share -> /share on the server -> here) */
   | { name: 'share'; text: string }
 
 export function parseHash(hash: string): Route {
   const song = /^#\/song\/(.+)$/.exec(hash)
   if (song) return { name: 'song', id: decodeURIComponent(song[1]) }
+  if (hash === '#/play') return { name: 'play' }
   const share = /^#\/share(?:\?(.*))?$/.exec(hash)
   if (share) {
     const q = new URLSearchParams(share[1] ?? '')
@@ -33,6 +36,9 @@ export function useRoute(): Route {
 export const go = {
   library: () => {
     window.location.hash = '#/'
+  },
+  play: () => {
+    window.location.hash = '#/play'
   },
   song: (id: string, { replace = false } = {}) => {
     const hash = `#/song/${encodeURIComponent(id)}`

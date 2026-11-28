@@ -242,7 +242,7 @@ def tablet_view(status: dict[str, Any] | None) -> Tablet:
 
 def metrics_view(status: dict[str, Any] | None) -> list[tuple[str, str]]:
     """(label, value) rows; dashes while the server is down."""
-    labels = ["Uptime", "GPU", "Analyses", "Analysis time", "Library", "Requests"]
+    labels = ["Uptime", "GPU", "Analyses", "Analysis time", "Library", "Requests", "Keyboard"]
     if status is None:
         return [(label, NO_VALUE) for label in labels]
     j = status["jobs"]
@@ -270,7 +270,21 @@ def metrics_view(status: dict[str, Any] | None) -> list[tuple[str, str]]:
         ("Analysis time", timing),
         ("Library", f"{status['songs']} songs · {size_text}"),
         ("Requests", f"{status['requests_per_minute']} / min"),
+        ("Keyboard", keyboard_text(status.get("keyboard"))),
     ]
+
+
+def keyboard_text(kb: dict[str, Any] | None) -> str:
+    if not kb:
+        return NO_VALUE
+    state = kb["state"]
+    if state == "connected":
+        return f"{kb['port']} · connected"
+    if state == "disconnected":
+        return "not plugged in"
+    if state == "disabled":
+        return "MIDI off"
+    return f"{kb.get('port') or 'MIDI'} · {kb.get('error') or state}"
 
 
 # ------------------------------------------------------------------------ settings

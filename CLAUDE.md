@@ -74,6 +74,9 @@ v0.1:
 - **Open the app as `https://gill:8443`, not by IP**: YouTube refuses to embed videos (error 150)
   in pages whose origin is an IP address. The router's DNS resolves `gill` for the tablet; the
   mkcert certificate covers `gill`. (`127.0.0.1` below is for API calls, scripts and tests.)
+- **MIDI (E1-E3):** `server/.../midi/` reads the JUNO through `winmm.dll` (ctypes, no rtmidi);
+  `/ws/midi` streams notes + the chord held (`midi/chords.py`); the tablet's `#/play` page shows them
+  and measures key-to-screen latency.
 - **Installed app (D4):** `web/public/manifest.webmanifest` (share target `/share`) and
   `web/public/sw.js` (opens offline; never caches `/api`). Requests time out after 6 s: with the
   server stopped, Windows Firewall drops connections instead of refusing them.

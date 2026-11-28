@@ -77,3 +77,27 @@ export function displayName(label: string, key: KeySig | null = null): string {
   const names = ROOT_NAMES[key?.minor ? 'minor' : 'major'][key?.tonic ?? 0]
   return names[c.root] + SUFFIX[c.quality]
 }
+
+/** A pitch class spelled for a key (C major when unknown): 10 -> "Bb" in C, "A#" in B major. */
+export function noteName(pc: number, key: KeySig | null = null): string {
+  return ROOT_NAMES[key?.minor ? 'minor' : 'major'][key?.tonic ?? 0][((pc % 12) + 12) % 12]
+}
+
+/** MIDI note -> "C4" (middle C = 60 = C4). */
+export function midiNoteName(note: number, key: KeySig | null = null): string {
+  return `${noteName(note % 12, key)}${Math.floor(note / 12) - 1}`
+}
+
+/** A chord named from held notes (server midi/chords.py), e.g. "Am7/G". */
+export interface HeldChord {
+  label: string
+  root: number
+  quality: string
+  bass: number
+  slash: boolean
+}
+
+export function chordSymbol(chord: HeldChord, key: KeySig | null = null): string {
+  const name = displayName(chord.label, key)
+  return chord.slash ? `${name}/${noteName(chord.bass, key)}` : name
+}

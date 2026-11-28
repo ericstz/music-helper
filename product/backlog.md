@@ -641,13 +641,13 @@ status: backlog
 goal: The server reads the JUNO-DS88 over USB and the tablet shows live what is being played.
 
 ### E1 · MIDI input in the server
-status: backlog
+status: doing
 priority: P1
 labels: midi, server
 created: 2026-11-28
 
 #### Goal
-The server opens the JUNO's USB MIDI port (mido + python-rtmidi), streams note on/off and sustain over /ws/midi, and reconnects when the keyboard is plugged in later.
+The server opens the JUNO's USB MIDI port (winmm.dll via ctypes: no python-rtmidi wheel for Python 3.14), streams note on/off and sustain over /ws/midi, and reconnects when the keyboard is plugged in later.
 
 #### Context
 JUNO in GENERIC USB driver mode. Classic Windows MIDI ports are single-client: report "MIDI port busy" clearly. Plan section 3 (MIDI).
@@ -656,20 +656,30 @@ JUNO in GENERIC USB driver mode. Classic Windows MIDI ports are single-client: r
 - [ ] Notes and sustain arrive on /ws/midi with timestamps; health shows the keyboard state
 - [ ] Unplugging and replugging recovers; a busy port is reported
 
+#### Verify
+```powershell
+uv run --directory server pytest -q tests/test_midi.py   # events, sustain, reconnect, busy (fake keyboard)
+curl.exe -sk https://127.0.0.1:8443/api/health          # keyboard: JUNO-DS connected
+```
+(owner) On the tablet's Play page: play notes with the pedal, then unplug and replug the JUNO's USB
+cable: the page says "No keyboard" and comes back within 2 s of plugging in.
+
 ### E2 · Chord naming from held notes
-status: backlog
+status: done
 priority: P1
 labels: midi, audio
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 Held notes (sustain included) are named with the same vocabulary as BTC, with inversions (Am7/G).
 
 #### Done when
-- [ ] Unit tests for every quality × inversion × sustain case pass
+- [x] Unit tests for every quality × inversion × sustain case pass
 
 ### E3 · Live "you're playing" on the tablet
-status: backlog
+status: doing
 priority: P2
 labels: midi, web
 created: 2026-11-28
@@ -679,6 +689,12 @@ Free-play screen: big chord name of what is held, keys lit on a piano diagram, l
 
 #### Done when
 - [ ] Key press to tablet display under 50 ms measured over Wi-Fi
+
+#### Verify
+The Play page (`#/play`) shows the median and p95 key-to-screen latency of the last 100 notes.
+Measured 2026-11-28 with a scripted keyboard on the PC (demo server, same code path): median
+16 ms, p95 45 ms over Wi-Fi (p95 was 109 ms before the 250 ms keep-alive ping).
+(owner) Play for a minute on the real JUNO and read the p95.
 
 ## F · Practice
 status: backlog

@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     models_dir: Path = Path(__file__).resolve().parents[2] / "models"
     # the tablet web app, built by `npm --prefix web run build`; served at / when present
     web_dist: Path = Path(__file__).resolve().parents[3] / "web" / "dist"
+    # MIDI keyboard: the input port whose name contains this (Roland JUNO-DS88: "JUNO-DS")
+    midi_port: str = "JUNO"
+    midi_enabled: bool = True
 
     @property
     def cert_files(self) -> tuple[Path, Path] | None:

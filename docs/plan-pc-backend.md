@@ -82,7 +82,7 @@ checkpoints are loaded with `torch.load(..., weights_only=True)` only, never ful
 ### MIDI (JUNO-DS88, USB)
 
 ```
- JUNO-DS88 ──USB──► Windows MIDI ──► server/ (mido + python-rtmidi, in the server process)
+ JUNO-DS88 ──USB──► Windows MIDI ──► server/ (winmm.dll via ctypes, in the server process)
                                         │  note on/off, sustain (CC64), timestamps
                                         ▼
                          WebSocket /ws/midi ──► tablet: live chord name, scoring, wait mode
@@ -207,4 +207,4 @@ Model weights are downloaded by `scripts\fetch-models.ps1` into a gitignored fol
 | 4 | Repo & platform | Private GitHub repo `ericstz/music_helper`. **Native Windows, no WSL** (section 2) |
 | 5 | Beat tracker | Benchmark **Beat This!** vs **madmom DBN** in story B3, keep the better one |
 | 6 | Keyboard | **Roland JUNO-DS88** (section 3, MIDI) |
-| 7 | MIDI access | Directly in the server on Windows (python-rtmidi). Replaces the planned bridge |
+| 7 | MIDI access | Directly in the server on Windows. Replaces the planned bridge. Built (E1) on `winmm.dll` through ctypes, not python-rtmidi: no rtmidi wheel for Python 3.14 and no C++ compiler on this PC; winmm is what rtmidi uses on Windows anyway. This Windows build shares MIDI ports between programs (no "busy" seen); the busy path stays for older drivers |

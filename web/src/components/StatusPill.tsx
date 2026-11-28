@@ -1,4 +1,4 @@
-import { Cpu, WifiOff } from 'lucide-react'
+import { Cpu, Piano, WifiOff } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import useSWR, { useSWRConfig } from 'swr'
 import { fetcher, type Health } from '../api'
@@ -32,6 +32,7 @@ export function StatusPill() {
       <Cpu size={16} aria-hidden />
       {data.gpu ? data.gpu.replace(/^NVIDIA GeForce /, '') : 'CPU'}
       {data.pending_jobs > 0 && <span className="text-muted">· {data.pending_jobs} in progress</span>}
+      {data.keyboard?.state === 'connected' && <Piano size={16} aria-label={`${data.keyboard.port} connected`} />}
     </span>
   )
 }
