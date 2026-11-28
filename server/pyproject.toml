@@ -14,6 +14,7 @@ dependencies = [
     "soundfile>=0.14.0",
     "einops==0.8.2",
     "rotary-embedding-torch==0.9.2",
+    "yt-dlp[default]>=2026.11.23",
 ]
 
 [project.scripts]
@@ -60,7 +61,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["librosa", "librosa.*", "soundfile", "synth", "test_songs", "rotary_embedding_torch"]
+module = ["librosa", "librosa.*", "soundfile", "synth", "test_songs", "rotary_embedding_torch", "yt_dlp", "yt_dlp.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
@@ -68,3 +69,4 @@ testpaths = ["tests"]
 addopts = "-ra -q --strict-markers"
 # BTC's last 10 s chunk can be shorter than librosa's FFT size: expected, as upstream
 filterwarnings = ["ignore:n_fft=.*is too large for input signal:UserWarning"]
+markers = ["network: needs internet; runs only with MH_NETWORK_TESTS=1"]

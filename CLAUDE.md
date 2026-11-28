@@ -25,6 +25,10 @@ uv run --directory server ruff check .          # lint (+ `ruff format --check .
 uv run --directory server mypy src tests        # types (strict)
 uv run --directory server pytest -q             # tests
 uv run --directory server mh info               # versions, GPU, data folder
+uv run --directory server mh analyze "<youtube link | audio file>" [--simple] [--bars N] [--json]
+                                                # chord sheet + Analysis JSON (data dir\analyses)
+$env:MH_NETWORK_TESTS="1"; uv run --directory server pytest -q   # also the YouTube download test
+uv lock --directory server --upgrade-package yt-dlp              # when YouTube downloads break
 uv run --directory server music-helper-server   # start the server (0.0.0.0:8443, HTTP until A1)
 .\scripts\fetch-models.ps1                      # model weights -> server\models (sha256-checked)
 ```

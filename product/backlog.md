@@ -348,10 +348,12 @@ uv run --directory server pytest -q tests/test_grid.py
 ```
 
 ### B6 · `mh analyze` CLI with yt-dlp
-status: todo
+status: done
 priority: P1
 labels: audio, cli
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 `uv run --directory server mh analyze <youtube url or audio file>` downloads if needed, analyzes, and writes the Analysis JSON plus a readable chord sheet to stdout.
@@ -361,17 +363,20 @@ created: 2026-11-28
 - Downloading from YouTube is against its ToS; personal use accepted by the owner (CLAUDE.md).
 
 #### Task 1 · @backend · CLI and download
+status: done
+
 Add yt-dlp; download best audio to the data dir (cache by video id), decode once, run the pipeline, print timing per stage and the bars. Clear error messages for unavailable, private or age-restricted videos.
 
 #### Task 2 · @tester · Real song check
 needs: 1
+status: done
 
 Run it on the owner's chosen song and on a local file; report timings and paste the first 16 bars.
 
 #### Done when
-- [ ] A YouTube link and a local file both produce the JSON and the chord sheet
-- [ ] A second run on the same video uses the cache
-- [ ] Timing per stage printed
+- [x] A YouTube link and a local file both produce the JSON and the chord sheet
+- [x] A second run on the same video uses the cache
+- [x] Timing per stage printed
 
 #### Verify
 ```powershell

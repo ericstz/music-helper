@@ -85,3 +85,23 @@ def class_from_chord(chord: Chord) -> int:
 
 def label_of_class(class_id: int) -> str:
     return chord_from_class(class_id).label
+
+
+FLAT_ROOTS = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+# how musicians write each quality after the root
+SUFFIX = {
+    "maj": "", "min": "m", "dim": "dim", "aug": "aug", "min6": "m6", "maj6": "6", "min7": "m7",
+    "minmaj7": "m(maj7)", "maj7": "maj7", "7": "7", "dim7": "dim7", "hdim7": "m7b5",
+    "sus2": "sus2", "sus4": "sus4",
+}  # fmt: skip
+
+
+def display_name(label: str, flats: bool = False) -> str:
+    """BTC label -> chord symbol: "A#:min7" -> "A#m7" (or "Bbm7" with flats); N -> "N.C."; X -> "?"."""
+    if label == "N":
+        return "N.C."
+    if label == "X":
+        return "?"
+    root, _, quality = label.partition(":")
+    name = FLAT_ROOTS[ROOTS.index(root)] if flats else root
+    return name + SUFFIX[quality or "maj"]
