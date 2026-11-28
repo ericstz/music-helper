@@ -13,8 +13,11 @@ arguments. Two defaults changed since (pad_mode, the resampler inside the multi-
 setting them back to the 0.6.3 behaviour changed no label on our test songs (story B2,
 docs/results-b2-btc.md), so the published call is kept.
 
-Loudness: BTC has no level normalization; -6 dB changes ~16% of the labels of a real song.
-Not corrected yet (see docs/results-b2-btc.md).
+Normalization (story B7, docs/results-b7-eval.md): BTC has no level normalization (-6 dB changed
+~16% of a real song's labels) and assumes A440. By default `recognize` first sets the audio to
+-23 LUFS (EBU R128; the best level on the real-music set, +4.8 points maj/min, +5.9 sevenths) and
+shifts the CQT by the recording's estimated tuning. `recognize(wav, normalize=False)` is the
+published behaviour, checked against the golden files.
 """
 
 import subprocess
@@ -24,6 +27,7 @@ from pathlib import Path
 import librosa
 import numpy as np
 import numpy.typing as npt
+import pyloudnorm
 import torch
 
 from music_helper_server.vendor.btc import BTCModel, load_btc
@@ -53,24 +57,46 @@ def decode_audio(path: Path) -> FloatArray:
     return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
 
-def _cqt(y: FloatArray) -> npt.NDArray[np.complex64]:
+def _cqt(y: FloatArray, tuning: float) -> npt.NDArray[np.complex64]:
     cqt: npt.NDArray[np.complex64] = librosa.cqt(
-        y, sr=SAMPLE_RATE, hop_length=HOP, n_bins=N_BINS, bins_per_octave=BINS_PER_OCTAVE
-    )
+        y, sr=SAMPLE_RATE, hop_length=HOP, n_bins=N_BINS, bins_per_octave=BINS_PER_OCTAVE,
+        tuning=tuning,
+    )  # fmt: skip
     return cqt
 
 
-def log_cqt(wav: FloatArray) -> FloatArray:
-    """[n_frames, 144] log-magnitude CQT, computed per 10 s chunk like BTC."""
+def log_cqt(wav: FloatArray, tuning: float = 0.0) -> FloatArray:
+    """[n_frames, 144] log-magnitude CQT, computed per 10 s chunk like BTC.
+
+    tuning: offset of the recording from A440 in fractions of a CQT bin (1/24 octave), shifting
+    the bin centres; 0.0 is BTC's published behaviour.
+    """
     chunk = int(SAMPLE_RATE * CHUNK_SECONDS)
     parts = []
     start = 0
     while len(wav) > start + chunk:
-        parts.append(_cqt(wav[start : start + chunk]))
+        parts.append(_cqt(wav[start : start + chunk], tuning))
         start += chunk
-    parts.append(_cqt(wav[start:]))
+    parts.append(_cqt(wav[start:], tuning))
     feature = np.concatenate(parts, axis=1)
     return np.log(np.abs(feature) + 1e-6).T.astype(np.float32)
+
+
+TARGET_LUFS = -23.0
+
+
+def normalize_loudness(wav: FloatArray, target_lufs: float = TARGET_LUFS) -> FloatArray:
+    """Gain so the integrated loudness (ITU-R BS.1770) is `target_lufs`; silence is left as is."""
+    loudness = pyloudnorm.Meter(SAMPLE_RATE).integrated_loudness(wav.astype(np.float64))
+    if not np.isfinite(loudness):
+        return wav
+    gain = float(10 ** ((target_lufs - float(loudness)) / 20))
+    return (wav * np.float32(gain)).astype(np.float32)
+
+
+def estimate_tuning(wav: FloatArray) -> float:
+    """Offset of the recording from A440, in fractions of a CQT bin (1/24 octave), in [-0.5, 0.5)."""
+    return float(librosa.estimate_tuning(y=wav, sr=SAMPLE_RATE, bins_per_octave=BINS_PER_OCTAVE))
 
 
 def frame_times(n: int) -> npt.NDArray[np.float64]:
@@ -123,5 +149,8 @@ class ChordRecognizer:
             confidence=conf[:n].cpu().numpy().astype(np.float32),
         )
 
-    def recognize(self, wav: FloatArray) -> FrameChords:
-        return self.predict(log_cqt(wav))
+    def recognize(self, wav: FloatArray, normalize: bool = True) -> FrameChords:
+        """normalize=False: BTC's published behaviour (no loudness or tuning correction)."""
+        if not normalize:
+            return self.predict(log_cqt(wav))
+        return self.predict(log_cqt(normalize_loudness(wav), estimate_tuning(wav)))

@@ -59,7 +59,7 @@ def test_synthetic_songs_match_published_inference(path: Path, cpu: ChordRecogni
                           beats_per_bar=p["beats_per_bar"], sr=p["sr"])  # fmt: skip
     wav = pcm.astype(np.float32) / 32768.0
     assert _sha(wav) == doc["audio_sha256"], "synthetic audio changed: regenerate the goldens"
-    got = cpu.recognize(wav).classes
+    got = cpu.recognize(wav, normalize=False).classes
     np.testing.assert_array_equal(got, np.array(doc["labels"]))
 
 
@@ -73,7 +73,9 @@ def test_real_songs_match_published_inference(path: Path, cpu: ChordRecognizer) 
     wav = decode_audio(audio)
     if _sha(wav) != doc["audio_sha256"]:
         pytest.skip("audio decodes differently here (other ffmpeg build or file)")
-    np.testing.assert_array_equal(cpu.recognize(wav).classes, np.array(doc["labels"]))
+    np.testing.assert_array_equal(
+        cpu.recognize(wav, normalize=False).classes, np.array(doc["labels"])
+    )
 
 
 @needs_weights
@@ -106,3 +108,40 @@ def test_vocabulary_round_trip_and_labels() -> None:
     assert Chord(11, "dim7").pitch_classes == (11, 2, 5, 8)
     assert Chord(9, "min7").simplified() == Chord(9, "min")
     assert Chord(2, "sus4").simplified() == Chord(2, "maj")
+
+
+# ---------------------------------------------------- normalization (story B7)
+
+
+def _synth_wav(name: str = "pop7") -> np.ndarray:
+    from test_songs import SONGS, render
+
+    wav, _ = render(SONGS[name])
+    return np.asarray(wav, dtype=np.float32)
+
+
+def test_loudness_normalization_hits_target_and_leaves_silence() -> None:
+    import pyloudnorm
+
+    from music_helper_server.pipeline.chords import SAMPLE_RATE, TARGET_LUFS, normalize_loudness
+
+    wav = _synth_wav()
+    out = normalize_loudness(wav * np.float32(0.1))
+    loud = pyloudnorm.Meter(SAMPLE_RATE).integrated_loudness(out.astype(np.float64))
+    assert loud == pytest.approx(TARGET_LUFS, abs=0.05)
+    silence = np.zeros(SAMPLE_RATE * 2, dtype=np.float32)
+    assert np.array_equal(normalize_loudness(silence), silence)
+
+
+def test_tuning_estimate_of_a440_song_is_near_zero() -> None:
+    from music_helper_server.pipeline.chords import estimate_tuning
+
+    assert abs(estimate_tuning(_synth_wav())) < 0.1  # in 1/24-octave bins (< 5 cents)
+
+
+@needs_weights
+def test_normalized_recognition_does_not_depend_on_volume(cpu: ChordRecognizer) -> None:
+    wav = _synth_wav("jazz")
+    loud = cpu.recognize(wav).classes
+    quiet = cpu.recognize(wav * np.float32(10 ** (-12 / 20))).classes
+    assert (loud == quiet).mean() >= 0.99

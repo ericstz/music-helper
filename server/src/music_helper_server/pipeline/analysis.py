@@ -36,7 +36,7 @@ from music_helper_server.pipeline.vocab import chord_from_class
 
 SCHEMA_VERSION: Literal[1] = 1
 MODELS = {
-    "chords": "BTC large vocabulary (jayg996/BTC-ISMIR19 @ 2682317)",
+    "chords": "BTC large vocabulary (jayg996/BTC-ISMIR19 @ 2682317), -23 LUFS + tuning compensation",
     "beats": "Beat This! final0 (CPJKU/beat_this @ b95c8ab) + DP post-processing",
 }
 

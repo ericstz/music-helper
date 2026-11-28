@@ -384,10 +384,12 @@ uv run --directory server mh analyze "https://www.youtube.com/watch?v=dQw4w9WgXc
 ```
 
 ### B7 · Real-music evaluation set and loudness normalization
-status: backlog
+status: done
 priority: P1
 labels: audio, model, evaluation
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 Follow-up of B2 (docs/results-b2-btc.md): BTC is level-sensitive (-6 dB changes ~16% of a real song's labels) and its rare qualities were only measured on synthetic audio.
 
@@ -405,22 +407,26 @@ Chord accuracy measured on real recordings with reference annotations, and a lou
 - The chosen normalization must keep the B2 golden test valid (golden = published behaviour, normalization as a separate, tested step).
 
 #### Task 1 · @audio · Evaluation harness and set
+status: done
+
 Write reference/eval_btc.py and a manifest of at least 10 songs outside BTC's training data (owner approves the list first). Report per-song and overall metrics for the current pipeline.
 
 #### Task 2 · @audio · Loudness normalization
 needs: 1
+status: done
 
 Implement the candidates, measure each on the set (and at -12/-6/0/+3 dB), and make the best one the pipeline default if it beats "none".
 
 #### Task 3 · @reviewer · Review
 needs: 2
+status: done
 
 Check the metrics code (mir_eval usage, alignment), training-set contamination, and that the normalization is a separate tested step.
 
 #### Done when
-- [ ] (owner) Song list approved
-- [ ] Metrics table for >= 10 real songs in docs/results-b7-eval.md
-- [ ] Normalization chosen by measurement; accuracy at -6 dB within 2 points of 0 dB
+- [x] (owner) Song list approved
+- [x] Metrics table for >= 10 real songs in docs/results-b7-eval.md
+- [x] Normalization chosen by measurement; accuracy at -6 dB within 2 points of 0 dB
 
 #### Verify
 ```powershell
