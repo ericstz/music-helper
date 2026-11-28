@@ -125,6 +125,61 @@ Get-NetFirewallRule -DisplayName "Music Helper*" | Format-List DisplayName,Enabl
 git ls-files | Select-String -Pattern '\.pem$|\.key$'   # nothing
 ```
 
+### A2 · PC monitor and launcher
+status: backlog
+priority: P2
+labels: setup, server
+created: 2026-11-28
+
+#### Goal
+A small window on the PC shows whether the server runs, whether the tablet is connected and a few useful numbers, and starts or stops the server in one click (desktop shortcut).
+
+Asked by the owner on 2026-11-28. Also covers D4's "desktop shortcut starts the server" line.
+
+#### Context
+The monitor must work while the server is down, so it is its own process, not a page of the web
+app: `mh monitor`, a tkinter window (stdlib, nothing to install; the uv Python ships Tk) that owns
+the server as a child process (start / stop / restart, log tail) or attaches to one already running
+on 8443. It polls `https://127.0.0.1:8443/api/status` every 2 s (127.0.0.1, never localhost).
+"Tablet connected" = a LAN client (not 127.0.0.1) made a request in the last 30 s; the web app
+already polls `/api/health` from its status pill, so a request-tracking middleware is enough.
+Stop the server before `uv sync` (Windows file locks): the monitor's Stop button does that.
+
+#### Task 1 · @backend · /api/status
+Add `GET /api/status`: uptime, version, URL (`https://gill:8443/`), GPU name + memory used/total
+(torch.cuda), jobs queued/running/done/failed, average and last analysis time, library (songs,
+disk used by the data dir), clients seen in the last 30 s (IP, user agent short name, last seen),
+requests per minute. A middleware records clients and request counts in memory. Tests with the
+fake analyzer: counts change after a job; a request from a non-local IP shows as a client.
+
+#### Task 2 · @backend · `mh monitor` window
+needs: 1
+tkinter window, dark like the web app, readable at a glance: big status dot (stopped / starting /
+running / error), Start / Stop / Restart / Open in browser (`https://gill:8443/`) buttons, the
+tablet line (connected, last seen), a small grid of the Task 1 numbers, last 200 log lines.
+Starts the server as `uv run --directory server music-helper-server` (no console window), stops it
+cleanly (CTRL_BREAK, then kill after 5 s), and offers "start the server when the monitor opens".
+`scripts/install-shortcut.ps1` creates a desktop shortcut "Music Helper" to the monitor (no
+console). Logic (state machine, status parsing) is unit-tested without a display.
+
+#### Task 3 · @tester · Check on the PC and the tablet
+needs: 2
+Start from the shortcut, open the app on the tablet, check the tablet line turns connected within
+5 s and back to idle 30 s after closing Chrome; run an analysis and watch the job counters; Stop
+frees the port. Screenshot of the window.
+
+#### Done when
+- [ ] The desktop shortcut opens the monitor, which starts and stops the server in one click
+- [ ] The monitor shows server state, tablet connected / idle, GPU, jobs and library numbers
+- [ ] `/api/status` is tested; the monitor logic is tested without a display
+
+#### Verify
+```powershell
+uv run --directory server pytest -q
+uv run --directory server mh monitor        # or the desktop shortcut
+curl.exe -sk https://127.0.0.1:8443/api/status
+```
+
 ## B · Analysis pipeline
 status: doing
 goal: `uv run mh analyze <youtube url or file>` writes a JSON with large-vocabulary chords per beat, real bars, key and tempo, checked against reference implementations.
