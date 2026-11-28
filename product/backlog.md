@@ -435,7 +435,7 @@ uv run --directory server pytest -q
 ```
 
 ## C · API and storage
-status: doing
+status: done
 goal: The tablet can create analysis jobs, follow their progress and fetch songs and audio over the LAN.
 
 ### C1 · Jobs, progress events and song storage
