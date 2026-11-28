@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, type SongSummary } from '../api'
@@ -61,4 +61,36 @@ describe('SongCard', () => {
     await userEvent.click(screen.getByRole('button', { name: /open never gonna/i }))
     expect(onOpen).toHaveBeenCalledOnce()
   })
+})
+
+describe('StatusPill', () => {
+  it('reloads the other data when the PC comes back', async () => {
+    const { default: useSWR, SWRConfig } = await import('swr')
+    const { StatusPill } = await import('./StatusPill')
+    const { fetcher } = await import('../api')
+    let up = false
+    let songsLoads = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const path = String(input)
+      if (path === '/api/songs') songsLoads += 1
+      if (!up) return Promise.reject(new TypeError('Failed to fetch'))
+      const body = path === '/api/health' ? { gpu: 'NVIDIA GeForce RTX 5080', pending_jobs: 0 } : []
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+    })
+    function Songs() {
+      useSWR('/api/songs', fetcher, { shouldRetryOnError: false })
+      return null
+    }
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <StatusPill />
+        <Songs />
+      </SWRConfig>,
+    )
+    expect(await screen.findByText('PC offline')).toBeInTheDocument()
+    const before = songsLoads
+    up = true
+    expect(await screen.findByText('RTX 5080', {}, { timeout: 7000 })).toBeInTheDocument()
+    await waitFor(() => expect(songsLoads).toBeGreaterThan(before))
+  }, 10000)
 })

@@ -8,6 +8,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from music_helper_server.monitor.core import (
@@ -21,6 +22,7 @@ from music_helper_server.monitor.core import (
     fresh_path,
     metrics_view,
     request_shutdown,
+    stop_server,
     tablet_view,
 )
 from music_helper_server.monitor.icon import ico_bytes, png_bytes, render
@@ -209,3 +211,64 @@ def test_fresh_path_reads_the_registry() -> None:
     assert path.endswith(r"C:\inherited")  # the inherited PATH is kept, last
     assert shutil.which("ffmpeg", path=path) is not None  # winget's ffmpeg, even from a stale PATH
     assert len(path.split(";")) == len({p.lower() for p in path.split(";")})  # no duplicates
+
+
+def test_maskable_icon_fills_the_square_and_keeps_the_notes_in_the_safe_zone() -> None:
+    img = render(128, maskable=True)
+    assert img[0, 0, 3] == 255 and tuple(img[0, 0, :3]) == (0x3F, 0xB6, 0xA8)  # full bleed
+    ink = np.argwhere(np.all(img[..., :3] == (0x0F, 0x12, 0x17), axis=-1))
+    assert len(ink) > 100  # the notes are drawn
+    radius = np.hypot(ink[:, 0] + 0.5 - 64, ink[:, 1] + 0.5 - 64).max() / 128
+    assert radius < 0.4  # Android's safe zone for maskable icons
+
+
+def test_web_icons_match_the_manifest(tmp_path: Path) -> None:
+    import json
+
+    from music_helper_server.monitor.icon import WEB_ICONS, write_web_icons
+
+    written = write_web_icons(tmp_path)
+    assert [p.name for p in written] == [Path(n).name for n in WEB_ICONS]
+    manifest = Path(__file__).resolve().parents[2] / "web" / "public" / "manifest.webmanifest"
+    icons = json.loads(manifest.read_text(encoding="utf-8"))["icons"]
+    for icon in icons:
+        size, maskable = WEB_ICONS[icon["src"].lstrip("/")]
+        assert icon["sizes"] == f"{size}x{size}"
+        assert ("maskable" in icon.get("purpose", "")) == maskable
+
+
+def test_stop_only_kills_the_process_it_was_given(tmp_path: Path) -> None:
+    """Restart race: the old server exits, a new one starts on the same ServerProcess; the stop
+    of the old one must not touch the new one."""
+    marker = tmp_path / "new-alive.txt"
+    sp = ServerProcess(command=[sys.executable, "-c", "import time; time.sleep(0.5)"])
+    sp.start()
+    old = sp.proc
+    new_server = (
+        "import time, pathlib\n"
+        f"p = pathlib.Path(r'{marker}')\n"
+        "while True:\n"
+        "    p.write_text(str(time.time()))\n"
+        "    time.sleep(0.1)"
+    )
+    sp.command = [sys.executable, "-c", new_server]
+    assert old is not None
+    old.wait(10)  # the old server exits (clean shutdown)
+    sp.start()  # restart
+    try:
+        result = stop_server("http://127.0.0.1:9", old, None, sp.log, timeout=1.0,
+                             shutdown=lambda base: True)  # fmt: skip
+        assert result == "clean"
+        time.sleep(1.5)
+        assert sp.alive(), "the new server was killed"
+    finally:
+        sp.kill()
+
+
+def test_stop_kills_a_server_that_ignores_shutdown() -> None:
+    sp = ServerProcess(command=[sys.executable, "-c", "import time; time.sleep(60)"])
+    sp.start()
+    result = stop_server("http://127.0.0.1:9", sp.proc, None, sp.log, timeout=1.0,
+                         shutdown=lambda base: False)  # fmt: skip
+    assert result == "killed" and not sp.alive()
+    assert "(no clean stop: killing the server)" in sp.log

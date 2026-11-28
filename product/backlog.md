@@ -621,10 +621,12 @@ SVG piano (default), guitar and ukulele diagrams for every quality; transpose, c
 - [x] Transpose, capo, speed and Simplify work and are saved per song
 
 ### D4 · Installable PWA, Share target and launcher
-status: backlog
+status: done
 priority: P2
 labels: web, setup
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 Needs A1 (HTTPS). Install the PWA from `https://gill:8443` (not the IP: YouTube refuses embeds on IP origins, see plan section 6).
 
@@ -632,7 +634,7 @@ Needs A1 (HTTPS). Install the PWA from `https://gill:8443` (not the IP: YouTube 
 The app installs on the tablet and appears in the YouTube app's Share menu (the desktop shortcut that starts the server is A2's).
 
 #### Done when
-- [ ] Share → Music Helper from the YouTube app opens the analysis of that video
+- [x] Share → Music Helper from the YouTube app opens the analysis of that video
 
 ## E · MIDI (JUNO-DS88)
 status: backlog

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { formatDuration, hasYouTubeLink, jobFraction, jobLabel, songMeta } from './format'
 import { parseHash } from './router'
 
@@ -41,5 +41,17 @@ describe('router', () => {
     expect(parseHash('')).toEqual({ name: 'library' })
     expect(parseHash('#/')).toEqual({ name: 'library' })
     expect(parseHash('#/song/yt-dQw4w9WgXcQ')).toEqual({ name: 'song', id: 'yt-dQw4w9WgXcQ' })
+  })
+})
+
+describe('requests', () => {
+  it('give up when the PC does not answer', async () => {
+    const { api } = await import('./api')
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal) // AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      return Promise.reject(new DOMException('signal timed out', 'TimeoutError'))
+    })
+    await expect(api.health()).rejects.toThrow('The PC did not answer.')
+    fetch.mockRestore()
   })
 })

@@ -17,16 +17,14 @@ from typing import Any
 
 from music_helper_server.config import get_settings
 from music_helper_server.monitor.core import (
-    STOP_TIMEOUT_S,
     MonitorSettings,
     ServerProcess,
     State,
     base_url,
     derive_state,
     fetch_status,
-    kill_pid,
     metrics_view,
-    request_shutdown,
+    stop_server,
     tablet_view,
 )
 
@@ -177,20 +175,11 @@ class Monitor:
         if self.stopping_since is not None:
             return
         self.stopping_since = time.time()
-        pid = self.status.get("pid") if self.status else None
-        threading.Thread(target=self._stop_worker, args=(pid,), daemon=True).start()
-
-    def _stop_worker(self, pid: int | None) -> None:
-        request_shutdown(self.base)
-        end = time.time() + STOP_TIMEOUT_S
-        while time.time() < end:
-            if not self.server.alive() and fetch_status(self.base, timeout=0.5) is None:
-                return
-            time.sleep(0.3)
-        self.server.log.append("(no clean stop: killing the server)")
-        self.server.kill()
-        if pid and fetch_status(self.base, timeout=0.5) is not None:
-            kill_pid(int(pid))
+        own = self.server.proc if self.server.alive() else None
+        pid = self.status.get("pid") if self.status and own is None else None
+        threading.Thread(
+            target=stop_server, args=(self.base, own, pid, self.server.log), daemon=True
+        ).start()
 
     def restart(self) -> None:
         self.restart_pending = True

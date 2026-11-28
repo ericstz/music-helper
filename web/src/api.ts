@@ -88,8 +88,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init)
+/** Requests give up after this: with the PC on and the server stopped, Windows Firewall drops the
+ * connection instead of refusing it, and the browser would wait for minutes. */
+export const REQUEST_TIMEOUT_MS = 6000
+
+async function request<T>(path: string, init?: RequestInit, timeoutMs: number | null = REQUEST_TIMEOUT_MS): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(path, timeoutMs === null ? init : { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'TimeoutError') throw new Error('The PC did not answer.', { cause: e })
+    throw e
+  }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`
     try {
@@ -119,7 +129,7 @@ export const api = {
   upload: (file: File) => {
     const form = new FormData()
     form.append('file', file)
-    return request<AnalyzeResponse>('/api/songs/upload', { method: 'POST', body: form })
+    return request<AnalyzeResponse>('/api/songs/upload', { method: 'POST', body: form }, null) // big files
   },
   patchSong: (id: string, patch: Partial<Pick<SongDetail, 'title' | 'transpose' | 'capo' | 'speed' | 'simplify'>>) =>
     request<SongDetail>(`/api/songs/${encodeURIComponent(id)}`, json('PATCH', patch)),

@@ -3,6 +3,7 @@
 GET    /api/health                  status, GPU, pending jobs, PC host name
 GET    /api/status                  for the PC monitor: uptime, GPU memory, jobs, library, LAN clients
 POST   /api/shutdown                stop the server gracefully (from this PC only: the monitor's Stop)
+GET    /share?title&text&url        Android Share target (PWA manifest) -> /#/share?... in the web app
 POST   /api/songs        {url}      analyze a YouTube link -> 202 {job} (or 200 {song} if known)
 POST   /api/songs/upload (file)     analyze an uploaded audio/video file -> 202 {job}
 GET    /api/jobs/{id}               job state
@@ -29,7 +30,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -41,6 +42,11 @@ from music_helper_server.jobs import FINAL, AnalyzerLike, Downloader, JobManager
 from music_helper_server.pipeline.analysis import Analysis
 from music_helper_server.sources.youtube import download_audio, video_id
 from music_helper_server.store import Song, Store
+
+# Windows takes MIME types from the registry: .js can come back as text/plain (a service worker
+# is then refused) and .webmanifest is unknown
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 AUDIO_TYPES = {".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg", ".mp3": "audio/mpeg",
                ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg"}  # fmt: skip
@@ -360,6 +366,12 @@ def create_app(
         if not store.delete(song_id):
             raise HTTPException(404, "unknown song")
         return Response(status_code=204)
+
+    @app.get("/share", include_in_schema=False)
+    def share(request: Request) -> RedirectResponse:
+        """The installed app's Share target: hand what was shared to the web app's share page."""
+        query = request.url.query
+        return RedirectResponse(f"/#/share?{query}" if query else "/#/share", status_code=303)
 
     # the web app (hash routing, so no SPA fallback is needed); mounted last so /api wins
     if (s.web_dist / "index.html").exists():

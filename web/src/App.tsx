@@ -1,6 +1,7 @@
 import { Music4 } from 'lucide-react'
 import { StatusPill } from './components/StatusPill'
 import { LibraryPage } from './pages/LibraryPage'
+import { SharePage } from './pages/SharePage'
 import { SongPage } from './pages/SongPage'
 import { go, useRoute } from './router'
 
@@ -20,7 +21,13 @@ export default function App() {
         </div>
       </header>
       <main className={`min-h-0 flex-1 ${song ? '' : 'overflow-y-auto pb-8'}`}>
-        {song ? <SongPage id={route.id} /> : <LibraryPage />}
+        {route.name === 'song' ? (
+          <SongPage id={route.id} />
+        ) : route.name === 'share' ? (
+          <SharePage text={route.text} />
+        ) : (
+          <LibraryPage />
+        )}
       </main>
     </div>
   )

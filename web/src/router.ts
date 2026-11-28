@@ -1,11 +1,23 @@
-// Hash routing (#/ and #/song/<id>): no server-side fallback needed, works from the PWA too.
+// Hash routing (#/, #/song/<id>, #/share?...): no server-side fallback needed, works from the PWA.
 import { useSyncExternalStore } from 'react'
 
-export type Route = { name: 'library' } | { name: 'song'; id: string }
+export type Route =
+  | { name: 'library' }
+  | { name: 'song'; id: string }
+  /** what another app shared (Android Share -> /share on the server -> here) */
+  | { name: 'share'; text: string }
 
 export function parseHash(hash: string): Route {
-  const m = /^#\/song\/(.+)$/.exec(hash)
-  return m ? { name: 'song', id: decodeURIComponent(m[1]) } : { name: 'library' }
+  const song = /^#\/song\/(.+)$/.exec(hash)
+  if (song) return { name: 'song', id: decodeURIComponent(song[1]) }
+  const share = /^#\/share(?:\?(.*))?$/.exec(hash)
+  if (share) {
+    const q = new URLSearchParams(share[1] ?? '')
+    // YouTube puts the link in `text`, other apps in `url`: keep everything, the server finds it
+    const text = ['title', 'text', 'url'].map((k) => q.get(k) ?? '').filter(Boolean).join(' ')
+    return { name: 'share', text }
+  }
+  return { name: 'library' }
 }
 
 const subscribe = (onChange: () => void) => {
@@ -22,7 +34,10 @@ export const go = {
   library: () => {
     window.location.hash = '#/'
   },
-  song: (id: string) => {
-    window.location.hash = `#/song/${encodeURIComponent(id)}`
+  song: (id: string, { replace = false } = {}) => {
+    const hash = `#/song/${encodeURIComponent(id)}`
+    // replace: Back from the song returns to the library, not to the share page
+    if (replace) window.location.replace(hash)
+    else window.location.hash = hash
   },
 }

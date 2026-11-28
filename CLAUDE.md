@@ -56,6 +56,7 @@ npm --prefix web ci                             # install
 npm --prefix web run dev                        # http://localhost:5173, /api proxied to the server
 npm --prefix web run lint; npm --prefix web run typecheck; npm --prefix web test
 npm --prefix web run build                      # the server serves web/dist
+uv run --directory server python -m music_helper_server.monitor.icon ../web/public  # app icons
 ```
 
 v0.1:
@@ -73,7 +74,9 @@ v0.1:
 - **Open the app as `https://gill:8443`, not by IP**: YouTube refuses to embed videos (error 150)
   in pages whose origin is an IP address. The router's DNS resolves `gill` for the tablet; the
   mkcert certificate covers `gill`. (`127.0.0.1` below is for API calls, scripts and tests.)
-
+- **Installed app (D4):** `web/public/manifest.webmanifest` (share target `/share`) and
+  `web/public/sw.js` (opens offline; never caches `/api`). Requests time out after 6 s: with the
+  server stopped, Windows Firewall drops connections instead of refusing them.
 - **`127.0.0.1`, never `localhost`**, in URLs and DSNs (IPv6 resolution can hang on Windows).
 - **Stop the dev server before `uv sync` / `uv add`**: a running process locks files on Windows
   (the monitor's Stop button, or close the monitor window).

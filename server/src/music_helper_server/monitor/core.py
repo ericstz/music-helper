@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -134,13 +135,47 @@ class ServerProcess:
         return None if self.proc is None else self.proc.poll()
 
     def kill(self) -> None:
-        """Force-stop, with children: a venv's python.exe on Windows is a launcher that runs the
-        real interpreter as a child, so killing only `proc` would leave the server running."""
-        if self.alive():
-            assert self.proc is not None
-            if sys.platform == "win32":
-                kill_pid(self.proc.pid)
-            self.proc.kill()
+        if self.proc is not None:
+            kill_tree(self.proc)
+
+
+def kill_tree(proc: subprocess.Popen[str]) -> None:
+    """Force-stop, with children: a venv's python.exe on Windows is a launcher that runs the
+    real interpreter as a child, so killing only `proc` would leave the server running."""
+    if proc.poll() is None:
+        if sys.platform == "win32":
+            kill_pid(proc.pid)
+        proc.kill()
+
+
+def stop_server(
+    base: str,
+    proc: subprocess.Popen[str] | None,
+    external_pid: int | None,
+    log: deque[str],
+    timeout: float = STOP_TIMEOUT_S,
+    shutdown: Callable[[str], bool] = request_shutdown,
+) -> Literal["clean", "killed"]:
+    """Stop ONE server: ask it to shut down, then kill that very process if it does not.
+
+    `proc` is the process to stop (captured when Stop was pressed: a Restart may start a new one
+    meanwhile, which must survive); `external_pid` is for a server started outside the monitor.
+    """
+    shutdown(base)
+    end = time.time() + timeout
+    while time.time() < end:
+        if proc is not None:
+            if proc.poll() is not None:
+                return "clean"
+        elif fetch_status(base, timeout=0.5) is None:
+            return "clean"
+        time.sleep(0.3)
+    log.append("(no clean stop: killing the server)")
+    if proc is not None:
+        kill_tree(proc)
+    elif external_pid:
+        kill_pid(external_pid)
+    return "killed"
 
 
 def kill_pid(pid: int) -> None:

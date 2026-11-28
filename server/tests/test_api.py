@@ -262,3 +262,26 @@ def test_serves_the_web_app_when_built(tmp_path: Path) -> None:
     c = TestClient(app, base_url="http://127.0.0.1")
     assert "Music Helper" in c.get("/").text
     assert c.get("/api/health").json()["status"] == "ok"  # the API still wins over the mount
+    # PWA files get the types browsers require
+    (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})", encoding="utf-8")
+    (dist / "manifest.webmanifest").write_text("{}", encoding="utf-8")
+    assert c.get("/sw.js").headers["content-type"].startswith("text/javascript")
+    assert (
+        c.get("/manifest.webmanifest")
+        .headers["content-type"]
+        .startswith("application/manifest+json")
+    )
+
+
+def test_share_target_redirects_to_the_web_app(tmp_path: Path) -> None:
+    c = make_client(tmp_path)
+    r = c.get(
+        "/share",
+        params={"title": "Song", "text": "Watch this https://youtu.be/dQw4w9WgXcQ"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers["location"] == (
+        "/#/share?title=Song&text=Watch+this+https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
+    )
+    assert c.get("/share", follow_redirects=False).headers["location"] == "/#/share"
