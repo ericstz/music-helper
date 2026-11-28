@@ -46,9 +46,12 @@ docs at `http://127.0.0.1:8443/docs` while the server runs. Data (SQLite library
 uploads, analyses) lives in `%LOCALAPPDATA%\MusicHelper`. API tests inject fake analyzer/downloader
 factories (`create_app(settings, analyzer_factory=..., downloader=...)`).
 
-v2 web (created by story D1; update when it exists):
+v2 web (`web/`, D1: Vite + React 19 + TS 6 strict, Tailwind 4, SWR, lucide-react, ESLint flat
+config; TS stays on 6.x until typescript-eslint supports 7):
 
 ```powershell
+npm --prefix web ci                             # install
+npm --prefix web run dev                        # http://localhost:5173, /api proxied to the server
 npm --prefix web run lint; npm --prefix web run typecheck; npm --prefix web test
 npm --prefix web run build                      # the server serves web/dist
 ```

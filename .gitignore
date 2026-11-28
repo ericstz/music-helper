@@ -51,3 +51,7 @@ tools/
 # backlog.py atomic-write leftovers
 product/backlog*.tmp
 product/*.bak-*
+
+# v2 web app
+web/node_modules/
+web/dist/

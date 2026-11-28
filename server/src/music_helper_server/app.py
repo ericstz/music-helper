@@ -22,6 +22,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from music_helper_server import __version__
@@ -239,5 +240,9 @@ def create_app(
         if not store.delete(song_id):
             raise HTTPException(404, "unknown song")
         return Response(status_code=204)
+
+    # the web app (hash routing, so no SPA fallback is needed); mounted last so /api wins
+    if (s.web_dist / "index.html").exists():
+        app.mount("/", StaticFiles(directory=s.web_dist, html=True), name="web")
 
     return app

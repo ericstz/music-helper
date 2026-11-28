@@ -244,3 +244,15 @@ def test_end_to_end_upload_with_real_models(tmp_path: Path) -> None:
     assert song["key"] == "C major" and a["beats_per_bar"] == 4
     assert a["tempo_bpm"] == pytest.approx(96, abs=1)
     assert {"C", "G", "A:min", "F"} <= set(a["chords_simple"])
+
+
+def test_serves_the_web_app_when_built(tmp_path: Path) -> None:
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html><title>Music Helper</title>", encoding="utf-8")
+    app = create_app(
+        Settings(data_dir=tmp_path / "data", web_dist=dist), analyzer_factory=FakeAnalyzer
+    )
+    c = TestClient(app, base_url="http://127.0.0.1")
+    assert "Music Helper" in c.get("/").text
+    assert c.get("/api/health").json()["status"] == "ok"  # the API still wins over the mount

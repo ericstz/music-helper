@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     data_dir: Path = _default_data_dir()
     # model weights, downloaded by scripts/fetch-models.ps1 (gitignored)
     models_dir: Path = Path(__file__).resolve().parents[2] / "models"
+    # the tablet web app, built by `npm --prefix web run build`; served at / when present
+    web_dist: Path = Path(__file__).resolve().parents[3] / "web" / "dist"
 
     @property
     def btc_weights(self) -> Path:

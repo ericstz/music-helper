@@ -507,14 +507,16 @@ uv run --directory server pytest -q tests/test_api.py
 ```
 
 ## D · Tablet web app
-status: backlog
+status: doing
 goal: A PWA on the tablet with the library, a song view synced to the YouTube video, chord diagrams and practice controls.
 
 ### D1 · Web scaffold and library
-status: backlog
+status: done
 priority: P1
 labels: web
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 Vite + React + TS app in web/, served by the server, listing songs and adding one by link with live progress.
@@ -523,8 +525,8 @@ Vite + React + TS app in web/, served by the server, listing songs and adding on
 Dev-setup frontend rules (Tailwind 4, SWR, lucide-react, ESLint flat, TS strict). Large text and a dark theme (plan section 1b).
 
 #### Done when
-- [ ] lint, typecheck and tests pass; the server serves web/dist
-- [ ] Adding a link shows progress and opens the song when done
+- [x] lint, typecheck and tests pass; the server serves web/dist
+- [x] Adding a link shows progress and opens the song when done
 
 ### D2 · Song view synced with YouTube
 status: backlog
