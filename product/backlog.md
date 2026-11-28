@@ -391,7 +391,7 @@ Chord accuracy measured on real recordings with reference annotations, and a lou
 
 #### Context
 - Metrics: mir_eval chord metrics (root, majmin, sevenths, tetrads, mirex) + our "same notes", per song and overall.
-- Data: BTC was trained on Isophonics, Robbie Williams and UsPop2002, so evaluate on songs **outside** those, e.g. McGill Billboard annotations (public; audio from YouTube for personal evaluation, needs the owner's OK) plus a few songs the owner knows and plays, with hand-written chord charts.
+- Data: BTC was trained on Isophonics, Robbie Williams and UsPop2002, so evaluate on songs **outside** those, e.g. McGill Billboard annotations (public; audio from YouTube for personal evaluation: **owner OK'd ~10 songs on 2026-11-28**, the list itself still to be approved) plus a few songs the owner knows and plays, with hand-written chord charts.
 - Alignment: the YouTube audio and the annotation can be offset by a few seconds; estimate the offset per song (search maximizing agreement) and store it in the manifest.
 - Normalization candidates: none; feature mean matched to the checkpoint's training mean (-2.228); audio loudness (EBU R128 / LUFS) to a fixed target.
 
