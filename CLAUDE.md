@@ -17,13 +17,20 @@ JDK 17 + Android SDK (v0.1 only). GPU: RTX 5080, PyTorch from the cu130 index.
 
 ## Commands
 
-v2 (created by stories B1 and D1; update this section when they exist):
+v2 server (B1, working):
 
 ```powershell
-uv run --directory server ruff check .          # lint
-uv run --directory server mypy src              # types
+uv sync --directory server                      # install (torch from the cu130 index)
+uv run --directory server ruff check .          # lint (+ `ruff format --check .`)
+uv run --directory server mypy src tests        # types (strict)
 uv run --directory server pytest -q             # tests
-uv run --directory server music-helper-server   # start the server (0.0.0.0:8443)
+uv run --directory server mh info               # versions, GPU, data folder
+uv run --directory server music-helper-server   # start the server (0.0.0.0:8443, HTTP until A1)
+```
+
+v2 web (created by story D1; update when it exists):
+
+```powershell
 npm --prefix web run lint; npm --prefix web run typecheck; npm --prefix web test
 npm --prefix web run build                      # the server serves web/dist
 ```

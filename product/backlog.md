@@ -121,14 +121,16 @@ git ls-files | Select-String -Pattern '\.pem$|\.key$'   # nothing
 ```
 
 ## B · Analysis pipeline
-status: todo
+status: doing
 goal: `uv run mh analyze <youtube url or file>` writes a JSON with large-vocabulary chords per beat, real bars, key and tempo, checked against reference implementations.
 
 ### B1 · Server project skeleton (uv, Python 3.14, CUDA PyTorch)
-status: todo
+status: done
 priority: P0
 labels: setup, server
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 First story of v2. Plan: docs/plan-pc-backend.md sections 2 and 4.
 
@@ -147,23 +149,27 @@ First story of v2. Plan: docs/plan-pc-backend.md sections 2 and 4.
 - Use 127.0.0.1 in tests and docs, never localhost.
 
 #### Task 1 · @backend · Scaffold the uv project and /api/health
+status: done
+
 Create the uv project under server/ (src layout), pin Python 3.14, add FastAPI + uvicorn + pydantic-settings + torch (cu130 index) + numpy, dev group ruff/mypy/pytest/httpx. Add `/api/health` returning `{"status": "ok", "cuda": <bool>, "gpu": <name or null>}` with a test, the two entry points, and server-specific .gitignore lines (.venv, .env, data). Update the Commands section of CLAUDE.md if any command differs.
 
 #### Task 2 · @tester · Prove the checks
 needs: 1
+status: done
 
 From a fresh `uv sync`, run lint, mypy, pytest and start the server; call the health endpoint with `curl http://127.0.0.1:8443/api/health`. Report each Done-when line as PASS / FAIL with output.
 
 #### Task 3 · @reviewer · Review the diff
 needs: 2
+status: done
 
 Review the diff: correctness, CLAUDE.md rules (127.0.0.1, no secrets, gitignore), pinned versions, the torch index scoped to torch only.
 
 #### Done when
-- [ ] `uv sync`, ruff, mypy and pytest pass from a clean clone with the CLAUDE.md commands
-- [ ] `/api/health` reports `"cuda": true` and the RTX 5080
-- [ ] `uv run --directory server mh --help` works
-- [ ] No secret, data or absolute path committed
+- [x] `uv sync`, ruff, mypy and pytest pass from a clean clone with the CLAUDE.md commands
+- [x] `/api/health` reports `"cuda": true` and the RTX 5080
+- [x] `uv run --directory server mh --help` works
+- [x] No secret, data or absolute path committed
 
 #### Verify
 ```powershell

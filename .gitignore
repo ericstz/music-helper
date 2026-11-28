@@ -3,6 +3,15 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+
+# v2 server: model weights (scripts/fetch-models.ps1), never committed
+server/models/
+# certificates / keys (mkcert, story A1)
+*.pem
+*.key
 
 # Downloaded third-party sources / test media (not ours to commit)
 third_party/
