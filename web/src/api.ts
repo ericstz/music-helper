@@ -86,6 +86,18 @@ export interface AnalyzeResponse {
   song: SongSummary | null
 }
 
+/** GET /api/search: a YouTube video (yt-dlp search on the PC). */
+export interface SearchResult {
+  id: string
+  title: string
+  channel: string
+  duration: number
+  thumbnail: string
+  url: string
+  /** already analyzed: picking it opens the song */
+  in_library: boolean
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -132,6 +144,9 @@ export const api = {
   health: () => request<Health>('/api/health'),
   songs: () => request<SongSummary[]>('/api/songs'),
   song: (id: string) => request<SongDetail>(`/api/songs/${encodeURIComponent(id)}`),
+  /** about 1 s on the PC, more when YouTube is slow */
+  search: (q: string) =>
+    request<SearchResult[]>(`/api/search?${new URLSearchParams({ q, limit: '12' })}`, undefined, 20000),
   analyzeLink: (url: string) => request<AnalyzeResponse>('/api/songs', json('POST', { url })),
   upload: (file: File) => {
     const form = new FormData()

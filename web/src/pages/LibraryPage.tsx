@@ -50,7 +50,7 @@ export function LibraryPage() {
         </h2>
         {error && <p className="text-danger">Could not load the library: {String(error.message ?? error)}</p>}
         {songs && songs.length === 0 && (
-          <p className="text-muted">No songs yet. Paste a YouTube link above to get the first chord sheet.</p>
+          <p className="text-muted">No songs yet. Search a song above to get the first chord sheet.</p>
         )}
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-5">
           {songs?.map((s) => (

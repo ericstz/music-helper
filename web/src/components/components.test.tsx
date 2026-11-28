@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, type SongSummary } from '../api'
+import { api, ApiError, type SearchResult, type SongSummary } from '../api'
 import { AddSong } from './AddSong'
 import { SongCard } from './SongCard'
 
@@ -13,25 +13,53 @@ describe('AddSong', () => {
     const spy = vi.spyOn(api, 'analyzeLink').mockResolvedValue(response)
     const onSubmitted = vi.fn()
     render(<AddSong onSubmitted={onSubmitted} />)
-    await userEvent.type(screen.getByLabelText('YouTube link'), 'Listen https://youtu.be/dQw4w9WgXcQ')
+    await userEvent.type(screen.getByLabelText('Song name or YouTube link'), 'Listen https://youtu.be/dQw4w9WgXcQ')
     await userEvent.click(screen.getByRole('button', { name: /get chords/i }))
     expect(spy).toHaveBeenCalledWith('Listen https://youtu.be/dQw4w9WgXcQ')
     expect(onSubmitted).toHaveBeenCalledWith(response)
-    expect(screen.getByLabelText('YouTube link')).toHaveValue('')
+    expect(screen.getByLabelText('Song name or YouTube link')).toHaveValue('')
   })
 
-  it('refuses text without a link, and shows server errors', async () => {
-    const spy = vi.spyOn(api, 'analyzeLink').mockRejectedValue(new ApiError(422, 'No YouTube link found in the text.'))
+  it('shows server errors', async () => {
+    vi.spyOn(api, 'analyzeLink').mockRejectedValue(new ApiError(422, 'No YouTube link found in the text.'))
     render(<AddSong onSubmitted={vi.fn()} />)
-    await userEvent.type(screen.getByLabelText('YouTube link'), 'hello')
-    await userEvent.click(screen.getByRole('button', { name: /get chords/i }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Paste a YouTube link')
-    expect(spy).not.toHaveBeenCalled()
-
-    await userEvent.clear(screen.getByLabelText('YouTube link'))
-    await userEvent.type(screen.getByLabelText('YouTube link'), 'https://youtu.be/dQw4w9WgXcQ')
+    await userEvent.type(screen.getByLabelText('Song name or YouTube link'), 'https://youtu.be/dQw4w9WgXcQ')
     await userEvent.click(screen.getByRole('button', { name: /get chords/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent('No YouTube link found in the text.')
+  })
+
+  it('searches YouTube for text without a link, then analyzes or opens the pick', async () => {
+    const results: SearchResult[] = [
+      { id: 'YrLk4vdY28Q', title: 'Hallelujah (Live)', channel: 'Leonard Cohen', duration: 440,
+        thumbnail: 'https://i.ytimg.com/vi/YrLk4vdY28Q/mqdefault.jpg',
+        url: 'https://www.youtube.com/watch?v=YrLk4vdY28Q', in_library: false },
+      { id: 'ttEMYvpoR-k', title: 'Hallelujah (Audio)', channel: 'Leonard Cohen', duration: 279,
+        thumbnail: 'https://i.ytimg.com/vi/ttEMYvpoR-k/mqdefault.jpg',
+        url: 'https://www.youtube.com/watch?v=ttEMYvpoR-k', in_library: true },
+    ]
+    const search = vi.spyOn(api, 'search').mockResolvedValue(results)
+    const response = { job: null, song: null }
+    const analyze = vi.spyOn(api, 'analyzeLink').mockResolvedValue(response)
+    const onSubmitted = vi.fn()
+    render(<AddSong onSubmitted={onSubmitted} />)
+    await userEvent.type(screen.getByLabelText('Song name or YouTube link'), ' hallelujah cohen {Enter}')
+    expect(search).toHaveBeenCalledWith('hallelujah cohen')
+    expect(analyze).not.toHaveBeenCalled()
+    expect(await screen.findByText('7:20')).toBeInTheDocument()
+    expect(screen.getByText('In your library')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open Hallelujah (Audio)' }))
+    expect(analyze).toHaveBeenCalledWith('https://www.youtube.com/watch?v=ttEMYvpoR-k')
+    expect(onSubmitted).toHaveBeenCalledWith(response)
+    expect(screen.queryByRole('list', { name: 'YouTube results' })).not.toBeInTheDocument()
+  })
+
+  it('says when a search finds nothing', async () => {
+    vi.spyOn(api, 'search').mockResolvedValue([])
+    render(<AddSong onSubmitted={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Song name or YouTube link'), 'zzzz')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(await screen.findByText(/Nothing found on YouTube/)).toBeInTheDocument()
   })
 
   it('uploads a picked file', async () => {

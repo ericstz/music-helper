@@ -28,8 +28,9 @@ Two versions live in this repository:
    - **Music Helper** over Wi-Fi, from anywhere in the house.
 
    Either shows "PC offline" until the server answers, then carries on.
-3. **Add a song**: in the YouTube app, **Share → Music Helper**. Or paste a link, or pick an audio
-   file, in the library. The analysis takes a few seconds (plus the download).
+3. **Add a song**: type its name in the library's box and pick a YouTube result (songs you
+   already have open directly). Or, in the YouTube app, **Share → Music Helper**; or paste a link,
+   or pick an audio file. The analysis takes a few seconds (plus the download).
 
 ### In a song
 

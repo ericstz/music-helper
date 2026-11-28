@@ -14,7 +14,7 @@ from music_helper_server.config import get_settings
 from music_helper_server.pipeline.analysis import Analysis, KeyInfo
 from music_helper_server.pipeline.vocab import display_name
 from music_helper_server.sheet import bars, chord_sheet
-from music_helper_server.sources.youtube import _friendly, download_audio, video_id
+from music_helper_server.sources.youtube import _friendly, download_audio, search, video_id
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "reference"))
@@ -100,3 +100,12 @@ def test_youtube_download_and_cache(tmp_path: Path) -> None:
     assert first.audio.exists() and not first.cached and first.duration > 200
     second = download_audio("https://www.youtube.com/watch?v=dQw4w9WgXcQ", tmp_path)
     assert second.cached and second.audio == first.audio and second.title == first.title
+
+
+@pytest.mark.network
+@pytest.mark.skipif(os.environ.get("MH_NETWORK_TESTS") != "1", reason="set MH_NETWORK_TESTS=1")
+def test_youtube_search() -> None:
+    hits = search("leonard cohen hallelujah", 5)
+    assert 1 <= len(hits) <= 5
+    assert any("hallelujah" in h.title.lower() for h in hits)
+    assert all(len(h.id) == 11 and h.duration > 0 for h in hits)

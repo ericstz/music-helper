@@ -15,7 +15,13 @@ from fastapi.testclient import TestClient
 from music_helper_server.app import create_app
 from music_helper_server.config import Settings, get_settings
 from music_helper_server.pipeline.analysis import Analysis, KeyInfo
-from music_helper_server.sources.youtube import Download, YouTubeError
+from music_helper_server.sources.youtube import (
+    Download,
+    Searcher,
+    SearchHit,
+    YouTubeError,
+    hits_from,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "reference"))
@@ -71,11 +77,14 @@ class FakeDownloader:
                         audio=audio, cached=False)  # fmt: skip
 
 
-def make_client(tmp_path: Path, downloader: FakeDownloader | None = None) -> TestClient:
+def make_client(
+    tmp_path: Path, downloader: FakeDownloader | None = None, searcher: Searcher | None = None
+) -> TestClient:
     app = create_app(
         Settings(data_dir=tmp_path),
         analyzer_factory=FakeAnalyzer,
         downloader=downloader or FakeDownloader(),
+        searcher=searcher,
     )
     return TestClient(app, base_url="http://127.0.0.1")
 
@@ -292,3 +301,60 @@ def test_share_target_redirects_to_the_web_app(tmp_path: Path) -> None:
         "/#/share?title=Song&text=Watch+this+https%3A%2F%2Fyoutu.be%2FdQw4w9WgXcQ"
     )
     assert c.get("/share", follow_redirects=False).headers["location"] == "/#/share"
+
+
+def hit(vid: str, title: str = "A song") -> SearchHit:
+    return SearchHit(id=vid, title=title, channel="Someone", duration=200.0,
+                     thumbnail=f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
+                     url=f"https://www.youtube.com/watch?v={vid}")  # fmt: skip
+
+
+def test_search_marks_songs_already_in_the_library(tmp_path: Path) -> None:
+    asked: list[tuple[str, int]] = []
+
+    def searcher(q: str, limit: int) -> list[SearchHit]:
+        asked.append((q, limit))
+        return [hit("dQw4w9WgXcQ", "Test Song"), hit("YrLk4vdY28Q")]
+
+    c = make_client(tmp_path, searcher=searcher)
+    wait_done(c, c.post("/api/songs", json={"url": LINK}).json()["job"]["id"])
+    r = c.get("/api/search", params={"q": "test song", "limit": 5})
+    assert r.status_code == 200 and asked == [("test song", 5)]
+    body = r.json()
+    assert [(x["id"], x["in_library"]) for x in body] == [
+        ("dQw4w9WgXcQ", True),
+        ("YrLk4vdY28Q", False),
+    ]
+    assert body[1]["url"] == "https://www.youtube.com/watch?v=YrLk4vdY28Q"
+    # the result's url goes straight to POST /api/songs: the known song opens
+    again = c.post("/api/songs", json={"url": body[0]["url"]})
+    assert again.status_code == 200 and again.json()["song"]["id"] == "yt-dQw4w9WgXcQ"
+
+
+def test_search_errors(tmp_path: Path) -> None:
+    def failing(q: str, limit: int) -> list[SearchHit]:
+        raise YouTubeError("YouTube is rate-limiting downloads (HTTP 429). Try again later.")
+
+    c = make_client(tmp_path, searcher=failing)
+    r = c.get("/api/search", params={"q": "x"})
+    assert r.status_code == 502 and "429" in r.json()["detail"]
+    assert c.get("/api/search", params={"q": ""}).status_code == 422
+    assert c.get("/api/search", params={"q": "x", "limit": 99}).status_code == 422
+
+
+def test_hits_keep_videos_only() -> None:
+    info = {
+        "entries": [
+            {"id": "YrLk4vdY28Q", "title": "Hallelujah", "channel": "Leonard Cohen",
+             "duration": 440, "live_status": None},
+            {"id": "UCabcdefghijklmnopqrstuv", "title": "A channel"},  # not a video id
+            {"id": "aaaaaaaaaaa", "title": "Live now", "duration": None, "live_status": "is_live"},
+            {"id": "bbbbbbbbbbb", "uploader": "Uploader only", "duration": 61.5},
+        ]
+    }  # fmt: skip
+    hits = hits_from(info)
+    assert [h.id for h in hits] == ["YrLk4vdY28Q", "bbbbbbbbbbb"]
+    assert hits[0].channel == "Leonard Cohen" and hits[0].duration == 440.0
+    assert hits[1].title == "bbbbbbbbbbb" and hits[1].channel == "Uploader only"
+    assert hits[0].thumbnail == "https://i.ytimg.com/vi/YrLk4vdY28Q/mqdefault.jpg"
+    assert hits_from(None) == [] and hits_from({"entries": None}) == []

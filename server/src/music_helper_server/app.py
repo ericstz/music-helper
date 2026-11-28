@@ -5,6 +5,7 @@ GET    /api/status                  for the PC monitor: uptime, GPU memory, jobs
 POST   /api/shutdown                stop the server gracefully (from this PC only: the monitor's Stop)
 GET    /share?title&text&url        Android Share target (PWA manifest) -> /#/share?... in the web app
 WS     /ws/midi                     keyboard state, then note / pedal events with the notes held
+GET    /api/search?q&limit          YouTube search (yt-dlp): videos, with in_library
 POST   /api/songs        {url}      analyze a YouTube link -> 202 {job} (or 200 {song} if known)
 POST   /api/songs/upload (file)     analyze an uploaded audio/video file -> 202 {job}
 GET    /api/jobs/{id}               job state
@@ -29,6 +30,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
 
@@ -36,6 +38,7 @@ from fastapi import (
     FastAPI,
     File,
     HTTPException,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -53,7 +56,13 @@ from music_helper_server.gpu import DeviceInfo, device_info
 from music_helper_server.jobs import FINAL, AnalyzerLike, Downloader, JobManager
 from music_helper_server.midi.hub import Message, MidiHub
 from music_helper_server.pipeline.analysis import Analysis
-from music_helper_server.sources.youtube import download_audio, video_id
+from music_helper_server.sources.youtube import (
+    Searcher,
+    YouTubeError,
+    download_audio,
+    video_id,
+)
+from music_helper_server.sources.youtube import search as youtube_search
 from music_helper_server.store import Song, Store
 
 # Windows takes MIME types from the registry: .js can come back as text/plain (a service worker
@@ -159,6 +168,16 @@ class AnalyzeResponse(BaseModel):
     song: SongSummary | None = None
 
 
+class SearchResult(BaseModel):
+    id: str = Field(description="YouTube video id")
+    title: str
+    channel: str
+    duration: float
+    thumbnail: str
+    url: str
+    in_library: bool = Field(description="already analyzed: POST /api/songs answers with the song")
+
+
 class SongPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     transpose: int | None = Field(default=None, ge=-11, le=11)
@@ -230,6 +249,7 @@ def create_app(
     downloader: Downloader | None = None,
     shutdown: Callable[[], None] | None = None,
     midi: MidiHub | None = None,
+    searcher: Searcher | None = None,
 ) -> FastAPI:
     """`shutdown` stops the process (default: SIGINT to itself, which uvicorn handles gracefully)."""
     s = settings or get_settings()
@@ -407,6 +427,20 @@ def create_app(
 
         return StreamingResponse(stream(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache"})  # fmt: skip
+
+    find = searcher or youtube_search
+
+    @app.get("/api/search")
+    def search(
+        q: str = Query(min_length=1, max_length=200), limit: int = Query(12, ge=1, le=25)
+    ) -> list[SearchResult]:
+        try:
+            hits = find(q, limit)
+        except YouTubeError as e:
+            raise HTTPException(502, str(e)) from e
+        return [
+            SearchResult(**asdict(h), in_library=store.get(f"yt-{h.id}") is not None) for h in hits
+        ]
 
     @app.get("/api/songs")
     def list_songs() -> list[SongSummary]:

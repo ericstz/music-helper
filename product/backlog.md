@@ -568,6 +568,44 @@ GET /api/songs/{id}/audio (Range, correct content type), PATCH /api/songs/{id} {
 uv run --directory server pytest -q tests/test_api.py
 ```
 
+### C3 · Search YouTube from the app
+status: done
+priority: P2
+labels: api, web
+created: 2026-11-28
+done: 2026-11-28
+
+#### Goal
+Find a song by typing its name in the library, without going through the YouTube app.
+
+#### Context
+yt-dlp searches YouTube with `ytsearchN:<query>` and flat extraction (no API key, no download).
+The add box already takes links: text that is not a link becomes a search. Songs already in the
+library open directly from the results.
+
+#### Task 1 · @backend · Search endpoint
+status: done
+
+GET /api/search?q=&limit= (yt-dlp flat search, injectable in create_app for tests): id, title,
+channel, duration, thumbnail, in_library. Friendly errors as for downloads.
+
+#### Task 2 · @frontend · Results in the add box
+status: done
+
+Text without a link searches; results list (thumbnail, title, channel, length); tap: analyze, or
+open the song when it is already in the library.
+
+#### Done when
+- [x] GET /api/search returns results with in_library, tested with a fake searcher
+- [x] Typing a song name in the library shows YouTube results; tapping one starts the analysis
+- [x] A real search answers (network test, MH_NETWORK_TESTS=1)
+
+#### Verify
+```powershell
+uv run --directory server pytest -q tests/test_api.py tests/test_youtube.py
+npm --prefix web test
+```
+
 ## D · Tablet web app
 status: doing
 goal: A PWA on the tablet with the library, a song view synced to the YouTube video, chord diagrams and practice controls.

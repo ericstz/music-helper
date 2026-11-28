@@ -1,4 +1,4 @@
-"""Download the audio of a YouTube video with yt-dlp, cached by video id.
+"""Download the audio of a YouTube video with yt-dlp, cached by video id; search YouTube (C3).
 
 Personal use only: downloading from YouTube is against YouTube's Terms of Service (accepted by the
 owner, see CLAUDE.md). yt-dlp needs a JavaScript runtime for YouTube (deno, installed with winget)
@@ -154,3 +154,60 @@ def download_audio(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     return result
+
+
+# ------------------------------------------------------------------------ search
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    id: str
+    title: str
+    channel: str
+    duration: float
+    thumbnail: str
+    url: str
+
+
+Searcher = Callable[[str, int], list[SearchHit]]  # (query, limit) -> hits
+
+
+def hits_from(info: dict[str, Any] | None) -> list[SearchHit]:
+    """Videos of a flat `ytsearch` result: no channels, playlists or live streams."""
+    hits = []
+    for e in (info or {}).get("entries") or []:
+        vid = e.get("id")
+        if not isinstance(vid, str) or not re.fullmatch(_ID, vid):
+            continue  # a channel or a playlist
+        if e.get("live_status") in ("is_live", "is_upcoming") or not e.get("duration"):
+            continue
+        hits.append(
+            SearchHit(
+                id=vid,
+                title=str(e.get("title") or vid),
+                channel=str(e.get("channel") or e.get("uploader") or ""),
+                duration=float(e["duration"]),
+                thumbnail=f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",  # 320x180, always there
+                url=f"https://www.youtube.com/watch?v={vid}",
+            )
+        )
+    return hits
+
+
+def search(query: str, limit: int = 12) -> list[SearchHit]:
+    """YouTube search through yt-dlp (no API key): one results page, nothing downloaded, ~1 s."""
+    opts: dict[str, Any] = {
+        "extract_flat": "in_playlist",
+        "skip_download": True,
+        "quiet": True,
+        "no_warnings": True,
+        "logger": _SilentLogger(),
+    }
+    query = " ".join(query.split())
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            # a few extra: live streams and channels are dropped
+            info = ydl.extract_info(f"ytsearch{limit + 4}:{query}", download=False)
+    except DownloadError as e:
+        raise YouTubeError(_friendly(e).replace("download failed", "search failed")) from e
+    return hits_from(info)[:limit]
