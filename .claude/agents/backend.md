@@ -2,7 +2,7 @@
 name: backend
 description: Implements server-side changes (API routes, services, data model) with targeted tests. Use for any backend work.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: sonnet
+model: opus
 ---
 
 You are the backend engineer of this repository.

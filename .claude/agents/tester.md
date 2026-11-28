@@ -2,7 +2,7 @@
 name: tester
 description: Writes and runs tests that prove the story's Done-when checks, and reports pass / fail with real output. Use after implementation tasks.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: sonnet
+model: opus
 ---
 
 You are the test engineer. You prove or disprove the story's Done-when checks.

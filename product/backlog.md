@@ -5,7 +5,7 @@
 
 ### @backend · Backend engineer
 description: Implements server-side changes (API routes, services, data model) with targeted tests. Use for any backend work.
-model: sonnet
+model: opus
 tools: Read, Edit, Write, Grep, Glob, Bash
 color: #5b50e0
 
@@ -48,7 +48,7 @@ You are the frontend engineer of this repository.
 
 ### @tester · Test engineer
 description: Writes and runs tests that prove the story's Done-when checks, and reports pass / fail with real output. Use after implementation tasks.
-model: sonnet
+model: opus
 tools: Read, Edit, Write, Grep, Glob, Bash
 color: #d99a1f
 
