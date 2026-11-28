@@ -13,6 +13,10 @@ interface Props {
   onSeekBeat: (beat: number) => void
   /** play-along scoring per beat (story F1), when on */
   grades?: (Grade | null | undefined)[]
+  /** bars inside the A-B loop (story F2), outlined */
+  loopBars?: { first: number; last: number } | null
+  /** choosing loop bars: a tap selects a bar instead of seeking */
+  picking?: boolean
 }
 
 const GRADE_COLOUR: Record<Grade, string> = {
@@ -30,7 +34,7 @@ function tint(label: string | undefined, alpha: number): CSSProperties | undefin
 }
 
 /** Bars of beats; the playing beat is highlighted and kept in view; tap a beat to jump there. */
-export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat, grades }: Props) {
+export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat, grades, loopBars = null, picking = false }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(1200)
   const lastUserScroll = useRef(0)
@@ -73,8 +77,16 @@ export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat, grades
       <div className="space-y-3 pb-24">
         {rows.map((row, r) => (
           <div key={r} data-row={r} className="grid gap-3" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }}>
-            {row.map((bar, b) => (
-              <div key={b} className="flex h-20 overflow-hidden rounded-xl border border-line bg-surface">
+            {row.map((bar, b) => {
+              const index = r * perRow + b
+              const inLoop = loopBars !== null && index >= loopBars.first && index <= loopBars.last
+              return (
+              <div
+                key={b}
+                data-bar={index}
+                data-loop={inLoop || undefined}
+                className={`flex h-20 overflow-hidden rounded-xl border bg-surface ${inLoop ? 'border-accent ring-2 ring-accent/60' : 'border-line'} ${picking ? 'cursor-pointer outline-dashed outline-1 outline-accent/50' : ''}`}
+              >
                 {bar.cells.map((beat, k) => {
                   if (beat === null) return <div key={k} className="flex-1" />
                   const changed = beat === 0 || chords[beat] !== chords[beat - 1]
@@ -110,7 +122,8 @@ export function ChordGrid({ bars, chords, names, currentBeat, onSeekBeat, grades
                   )
                 })}
               </div>
-            ))}
+              )
+            })}
           </div>
         ))}
       </div>

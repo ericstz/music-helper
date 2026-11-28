@@ -28,15 +28,18 @@
   --color-chord-3: #d4c04a;
   --color-chord-10: #4db6ac;
   --color-chord-5: #9ccc65;
-  --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* the owner's choice: Linden Hill, an old-style serif (one weight: no faux bold, see html) */
+  --font-sans: 'Linden Hill', Georgia, 'Times New Roman', serif;
 }
 
 html {
   color-scheme: dark;
   background: var(--color-bg);
   color: var(--color-ink);
-  /* read from the piano bench, ~70 cm away */
-  font-size: 18px;
+  /* read from the piano bench, ~70 cm away; Linden Hill is small for its size: a bit larger */
+  font-size: 20px;
+  /* Linden Hill has a single weight: bold styles stay in it instead of a smeared fake bold */
+  font-synthesis: none;
   -webkit-tap-highlight-color: transparent;
 }
 

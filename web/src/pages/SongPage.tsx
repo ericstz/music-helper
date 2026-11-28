@@ -16,6 +16,9 @@ import type { PlayerHandle, PlayerMode } from '../player/types'
 import { usePlaybackClock } from '../player/usePlaybackClock'
 import { videoIdOf } from '../player/videoId'
 import { YouTubePlayer } from '../player/YouTubePlayer'
+import { LoopControls, type LoopUi } from '../components/LoopControls'
+import { barOfBeat, isCleanPass, loopBeats, loopOf, loopTimes, nextRampSpeed } from '../practice/loop'
+import { useLoop } from '../practice/useLoop'
 import { usePractice } from '../practice/usePractice'
 import { go } from '../router'
 
@@ -161,6 +164,40 @@ function SongView({ song }: { song: SongDetail }) {
     rate: actualSpeed,
   })
 
+  // A-B loop over bars, with the speed ramp after clean passes (story F2)
+  const [loopUi, setLoopUi] = useState<LoopUi>({ state: 'off' })
+  const [ramp, setRamp] = useState(false)
+  const loop = loopUi.state === 'on' ? { firstBar: loopUi.firstBar, lastBar: loopUi.lastBar } : null
+  const loopRange = useMemo(
+    () => (loop ? loopTimes(bars, a.beats, loop, a.duration) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loop?.firstBar, loop?.lastBar, bars, a],
+  )
+  useLoop(loopRange, player, () => {
+    let clean: boolean | null = null
+    if (scoring && loop) {
+      const { first, last } = loopBeats(bars, loop)
+      clean = isCleanPass(practice.flush(), first, last)
+      if (clean && ramp) {
+        const next = nextRampSpeed(actualSpeed, mode === 'video' && videoRate?.speeds.length ? videoRate.speeds : null)
+        if (next !== null) changeSettings({ speed: next })
+      }
+    }
+    setLoopUi((l) => (l.state === 'on' ? { ...l, passes: l.passes + 1, lastClean: clean } : l))
+  })
+  const pickBar = (beat: number) => {
+    const bar = barOfBeat(bars, beat)
+    if (bar < 0) return
+    if (loopUi.state === 'pick-first') {
+      setLoopUi({ state: 'pick-last', firstBar: bar })
+    } else if (loopUi.state === 'pick-last') {
+      const l = loopOf(loopUi.firstBar, bar)
+      setLoopUi({ state: 'on', ...l, passes: 0, lastClean: null })
+      seek(loopTimes(bars, a.beats, l, a.duration).start)
+    }
+  }
+  const picking = loopUi.state === 'pick-first' || loopUi.state === 'pick-last'
+
   const seek = useCallback((t: number) => player.current?.seek(t), [])
   const toggle = useCallback(() => {
     const p = player.current
@@ -243,7 +280,16 @@ function SongView({ song }: { song: SongDetail }) {
               : null
           }
           onScoring={(on) => setScoring(on)}
-        />
+        >
+          <LoopControls
+            loop={loopUi}
+            ramp={ramp}
+            scoring={scoring}
+            onLoop={() => setLoopUi({ state: 'pick-first' })}
+            onClear={() => setLoopUi({ state: 'off' })}
+            onRamp={setRamp}
+          />
+        </PracticeBar>
       </div>
       <div className="min-h-0 flex-1">
         <ChordGrid
@@ -252,7 +298,19 @@ function SongView({ song }: { song: SongDetail }) {
           names={names}
           currentBeat={beatIndex}
           grades={scoring ? practice.grades : undefined}
+          loopBars={
+            loopUi.state === 'on'
+              ? { first: loopUi.firstBar, last: loopUi.lastBar }
+              : loopUi.state === 'pick-last'
+                ? { first: loopUi.firstBar, last: loopUi.firstBar }
+                : null
+          }
+          picking={picking}
           onSeekBeat={(b) => {
+            if (picking) {
+              pickBar(b)
+              return
+            }
             seek(a.beats[b])
             player.current?.play()
           }}

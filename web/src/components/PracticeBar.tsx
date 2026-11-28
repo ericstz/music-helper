@@ -18,6 +18,8 @@ interface Props {
   /** play-along scoring (story F1): null when off */
   scoring?: { summary: PassSummary; keyboard: string | null } | null
   onScoring?: (on: boolean) => void
+  /** more controls at the end (the A-B loop) */
+  children?: ReactNode
 }
 
 const NAMES: Record<Instrument, string> = { piano: 'Piano', guitar: 'Guitar', ukulele: 'Ukulele' }
@@ -35,6 +37,7 @@ export function PracticeBar({
   onInstrument,
   scoring = null,
   onScoring,
+  children,
 }: Props) {
   const { transpose, capo, simplify } = settings
   // step from the speed you hear
@@ -98,6 +101,7 @@ export function PracticeBar({
           {scoring && <ScoreLine summary={scoring.summary} keyboard={scoring.keyboard} />}
         </div>
       )}
+      {children}
     </div>
   )
 }

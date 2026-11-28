@@ -23,7 +23,7 @@ export default function App() {
             aria-pressed={route.name === 'play'}
             className={`flex items-center gap-2 rounded-full border px-3 py-1 text-sm ${route.name === 'play' ? 'border-accent text-accent' : 'border-line text-muted hover:text-ink'}`}
           >
-            <Piano size={16} aria-hidden /> Play
+            <Piano size={16} aria-hidden /> Free play
           </button>
           <StatusPill />
         </div>

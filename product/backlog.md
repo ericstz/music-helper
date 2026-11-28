@@ -757,16 +757,18 @@ Each beat cell turns green / orange / red from what was held during that beat (r
 - [x] A recorded MIDI take replayed against a synthetic song gives the expected colours (test)
 
 ### F2 · Loop A-B with speed ramp
-status: backlog
+status: done
 priority: P2
 labels: practice, web
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 Select bars to loop; optional +5% speed after each clean pass up to 100%.
 
 #### Done when
-- [ ] Loop boundaries snap to bars; the ramp follows the scoring result
+- [x] Loop boundaries snap to bars; the ramp follows the scoring result
 
 ### F3 · Wait mode
 status: backlog
