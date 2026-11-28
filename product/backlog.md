@@ -83,14 +83,16 @@ You keep the documentation true to the code.
 - End with: files changed, what you left out and why.
 
 ## A · Environment & LAN
-status: doing
+status: done
 goal: The tablet reaches the PC server over HTTPS on the home network, with no browser warning.
 
 ### A1 · Server reachable from the tablet over HTTPS
-status: doing
+status: done
 priority: P2
 labels: setup, network, owner
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 Needs the server from C1 (or B1's /health). Steps marked (owner) can only be done by the owner: an agent prints the exact commands and checks the result. Plan: docs/plan-pc-backend.md section 6.
 
@@ -101,18 +103,21 @@ Needs the server from C1 (or B1's /health). Steps marked (owner) can only be don
 mkcert 1.4 is installed (winget). The PC is on Wi-Fi with DHCP. Firewall changes need an admin PowerShell (owner).
 
 #### Task 1 · @backend · Certificate and firewall scripts
+status: done
+
 Write scripts/make-cert.ps1 (mkcert CA + certificate for 192.168.50.44 and 127.0.0.1 into %LOCALAPPDATA%\MusicHelper\certs, never in the repo) and scripts/firewall-rule.ps1 (inbound TCP 8443, Private profile, remote address 192.168.50.0/24, idempotent). The server reads the certificate paths from settings. Print the owner's steps: run the firewall script as admin, copy rootCA.pem to the tablet and install it as a CA certificate.
 
 #### Task 2 · @tester · Check from the tablet
 needs: 1
+status: done
 
 With the tablet plugged in (adb), open the health URL in Chrome (`adb shell am start -a android.intent.action.VIEW -d <url>`), take a screenshot, confirm there is no warning and the JSON shows.
 
 #### Done when
-- [ ] (owner) Firewall rule created; DHCP reservation for this PC set on the router
-- [ ] (owner) mkcert root CA installed on the tablet
-- [ ] The tablet opens the health URL over HTTPS with no warning
-- [ ] No certificate or key file is tracked by git
+- [x] (owner) Firewall rule created; DHCP reservation for this PC set on the router
+- [x] (owner) mkcert root CA installed on the tablet
+- [x] The tablet opens the health URL over HTTPS with no warning
+- [x] No certificate or key file is tracked by git
 
 #### Verify
 ```powershell
