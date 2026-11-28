@@ -100,15 +100,37 @@ SUFFIX = {
 }  # fmt: skip
 
 
-def display_name(label: str, flats: bool = False) -> str:
-    """BTC label -> chord symbol: "A#:min7" -> "A#m7" (or "Bbm7" with flats); N -> "N.C."; X -> "?"."""
+MAJOR_SCALE = (0, 2, 4, 5, 7, 9, 11)
+MINOR_SCALE = (0, 2, 3, 5, 7, 8, 10)  # natural minor
+
+
+def root_name(pc: int, tonic: int = 0, minor: bool = False) -> str:
+    """How a lead sheet writes a chord root in a key (default C major).
+
+    Scale notes follow the key (flats in F Bb Eb Ab Db Gb major and their relative minors).
+    Outside the scale, major keys borrow from the parallel minor (b2 b3 b6 b7: Bb in C) except the
+    raised 4th (F# in C); minor keys raise (3, #4, 6, 7: G# in A minor) except the b2 (Bb in A
+    minor). Only the 12 names of ROOTS / FLAT_ROOTS are used (no E#, Cb, double accidentals).
+    """
+    offset = (pc - tonic) % 12
+    if offset in (MINOR_SCALE if minor else MAJOR_SCALE):
+        major_tonic = (tonic + 3) % 12 if minor else tonic
+        flats = major_tonic in FLAT_MAJOR_TONICS
+    else:
+        flats = offset == 1 if minor else offset != 6
+    return (FLAT_ROOTS if flats else ROOTS)[pc]
+
+
+def display_name(label: str, key: tuple[int, bool] | None = None) -> str:
+    """BTC label -> chord symbol in a key (tonic, minor), C major when unknown:
+    "A#:min7" -> "Bbm7" (in C), "A#m7" (in B major); N -> "N.C."; X -> "?"."""
     if label == "N":
         return "N.C."
     if label == "X":
         return "?"
     root, _, quality = label.partition(":")
-    name = FLAT_ROOTS[ROOTS.index(root)] if flats else root
-    return name + SUFFIX[quality or "maj"]
+    tonic, minor = key or (0, False)
+    return root_name(ROOTS.index(root), tonic, minor) + SUFFIX[quality or "maj"]
 
 
 def web_tables() -> dict[str, Any]:
@@ -121,6 +143,11 @@ def web_tables() -> dict[str, Any]:
         "simple": SIMPLE,
         "suffix": SUFFIX,
         "flat_major_tonics": FLAT_MAJOR_TONICS,
+        # root_names[mode][tonic][pc]: how to write a chord root in that key
+        "root_names": {
+            mode: [[root_name(pc, t, mode == "minor") for pc in range(12)] for t in range(12)]
+            for mode in ("major", "minor")
+        },
     }
 
 

@@ -10,6 +10,14 @@ export const QUALITIES: readonly string[] = vocab.qualities
 const INTERVALS: Record<string, number[]> = vocab.intervals
 const SUFFIX: Record<string, string> = vocab.suffix
 const FLAT_MAJOR_TONICS: readonly number[] = vocab.flat_major_tonics
+/** ROOT_NAMES[mode][tonic][pc]: how a lead sheet writes a chord root in that key (vocab.root_name) */
+const ROOT_NAMES: Record<'major' | 'minor', string[][]> = vocab.root_names
+
+/** A key, for spelling chord names */
+export interface KeySig {
+  tonic: number
+  minor: boolean
+}
 
 export interface Chord {
   root: number // pitch class, C = 0
@@ -59,11 +67,13 @@ export function keyName(tonic: number, minor: boolean): string {
   return `${names[tonic]} ${minor ? 'minor' : 'major'}`
 }
 
-/** "A#:min7" -> "A#m7", or "Bbm7" with flats; "N" -> "N.C."; "X" -> "?". */
-export function displayName(label: string, flats = false): string {
+/** Chord symbol spelled for a key (C major when unknown): "A#:min7" -> "Bbm7" in C, "A#m7" in
+ * B major; "N" -> "N.C."; "X" -> "?". */
+export function displayName(label: string, key: KeySig | null = null): string {
   if (label === 'N') return 'N.C.'
   if (label === 'X') return '?'
   const c = parseLabel(label)
   if (!c) return label
-  return (flats ? FLAT_ROOTS : ROOTS)[c.root] + SUFFIX[c.quality]
+  const names = ROOT_NAMES[key?.minor ? 'minor' : 'major'][key?.tonic ?? 0]
+  return names[c.root] + SUFFIX[c.quality]
 }

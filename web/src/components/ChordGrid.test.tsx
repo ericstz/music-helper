@@ -7,7 +7,7 @@ import { ChordGrid } from './ChordGrid'
 import { NowNext } from './NowNext'
 
 const chords = ['N', 'D#:min7', 'G#', 'G#', 'G#', 'F:min', 'F:min', 'A#:min', 'A#:min']
-const names = chords.map((c) => displayName(c, true))
+const names = chords.map((c) => displayName(c, { tonic: 8, minor: false })) // Ab major
 const bars = buildBars(chords.length, [1, 5], 4)
 
 describe('ChordGrid', () => {

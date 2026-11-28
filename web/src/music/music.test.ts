@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { Analysis } from '../api'
 import { displayName, keyName, keyPrefersFlats, parseLabel, rootOf, transposeLabel } from './chords'
 import { barsPerRow, beatIndexAt, buildBars, nextChange } from './grid'
-import { nearestRate, shownChords, shownFlats, soundingKey, type PracticeSettings } from './practice'
+import { nearestRate, shownChords, shownKey, soundingKey, type PracticeSettings } from './practice'
 
 describe('chord names', () => {
   it('reads like a lead sheet', () => {
     expect(displayName('C')).toBe('C')
-    expect(displayName('A#:min7')).toBe('A#m7')
-    expect(displayName('A#:min7', true)).toBe('Bbm7')
-    expect(displayName('D#:maj7', true)).toBe('Ebmaj7')
+    expect(displayName('A#:min7')).toBe('Bbm7') // C major when the key is unknown
+    expect(displayName('A#:maj7', { tonic: 0, minor: false })).toBe('Bbmaj7') // bVII in C
+    expect(displayName('F#:min7', { tonic: 0, minor: false })).toBe('F#m7') // #IV in C
+    expect(displayName('A#:min7', { tonic: 11, minor: false })).toBe('A#m7') // in B major
+    expect(displayName('G#:7', { tonic: 9, minor: true })).toBe('G#7') // leading tone of A minor
+    expect(displayName('D#:maj7', { tonic: 8, minor: false })).toBe('Ebmaj7')
     expect(displayName('B:hdim7')).toBe('Bm7b5')
     expect(displayName('G:7')).toBe('G7')
     expect(displayName('N')).toBe('N.C.')
@@ -92,7 +95,7 @@ describe('practice settings', () => {
   it('transposes the shown chords and their spelling', () => {
     const s = { ...base, transpose: 3 } // C major -> Eb major: flats
     expect(shownChords(analysis, s, 'piano')).toEqual(['N', 'D#:maj7', 'C:min7', 'A#:7'])
-    expect(shownFlats(analysis, s, 'piano')).toBe(true)
+    expect(shownKey(analysis, s, 'piano')).toEqual({ tonic: 3, minor: false })
     expect(soundingKey(analysis, 3)).toBe('Eb major')
   })
 

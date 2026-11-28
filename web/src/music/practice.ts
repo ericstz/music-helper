@@ -1,7 +1,7 @@
 // Practice settings (saved per song on the PC) and what they do to the chords shown.
 
 import type { Analysis } from '../api'
-import { keyName, keyPrefersFlats, transposeLabel } from './chords'
+import { keyName, transposeLabel, type KeySig } from './chords'
 import type { Instrument } from './instruments'
 
 export interface PracticeSettings {
@@ -31,10 +31,10 @@ export function shownChords(a: Analysis, s: PracticeSettings, instrument: Instru
   return shift === 0 ? src : src.map((l) => transposeLabel(l, shift))
 }
 
-/** Whether the shown chords are spelled with flats (the key of the shown chords decides). */
-export function shownFlats(a: Analysis, s: PracticeSettings, instrument: Instrument): boolean {
-  if (!a.key) return false
-  return keyPrefersFlats(mod12(a.key.tonic + shownShift(s, instrument)), a.key.mode === 'minor')
+/** The key of the shown chords (it decides their spelling), or null when the song has none. */
+export function shownKey(a: Analysis, s: PracticeSettings, instrument: Instrument): KeySig | null {
+  if (!a.key) return null
+  return { tonic: mod12(a.key.tonic + shownShift(s, instrument)), minor: a.key.mode === 'minor' }
 }
 
 /** The key you hear after transposing (capo shapes do not change it), e.g. "D major". */

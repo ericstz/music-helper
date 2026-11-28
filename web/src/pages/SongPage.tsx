@@ -10,7 +10,7 @@ import { songMeta } from '../format'
 import { displayName } from '../music/chords'
 import { buildBars, nextChange } from '../music/grid'
 import { INSTRUMENTS, type Instrument } from '../music/instruments'
-import { SPEEDS, shownChords, shownFlats, soundingKey, type PracticeSettings } from '../music/practice'
+import { SPEEDS, shownChords, shownKey, soundingKey, type PracticeSettings } from '../music/practice'
 import { AudioPlayer } from '../player/AudioPlayer'
 import type { PlayerHandle, PlayerMode } from '../player/types'
 import { usePlaybackClock } from '../player/usePlaybackClock'
@@ -136,8 +136,13 @@ function SongView({ song }: { song: SongDetail }) {
   const { beatIndex, time } = usePlaybackClock(player, a.beats)
 
   const chords = useMemo(() => shownChords(a, settings, instrument), [a, settings, instrument])
-  const flats = shownFlats(a, settings, instrument)
-  const names = useMemo(() => chords.map((c) => displayName(c, flats)), [chords, flats])
+  const key = shownKey(a, settings, instrument)
+  const keyTonic = key?.tonic ?? null
+  const keyMinor = key?.minor ?? false
+  const names = useMemo(
+    () => chords.map((c) => displayName(c, keyTonic === null ? null : { tonic: keyTonic, minor: keyMinor })),
+    [chords, keyTonic, keyMinor],
+  )
   const bars = useMemo(() => buildBars(a.beats.length, a.downbeats, a.beats_per_bar), [a])
   const next = nextChange(chords, beatIndex)
 

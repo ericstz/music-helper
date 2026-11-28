@@ -21,9 +21,9 @@ def bars(a: Analysis) -> list[range]:
 
 
 def chord_sheet(a: Analysis, simple: bool = False, max_bars: int | None = None) -> str:
-    flats = a.key is not None and a.key.spelling == "flat"
+    key = (a.key.tonic, a.key.mode == "minor") if a.key else None
     labels = a.chords_simple if simple else a.chords
-    names = [display_name(lab, flats) for lab in labels]
+    names = [display_name(lab, key) for lab in labels]
     width = max((len(n) for n in names), default=4) + 2
     lines = []
     for bar in bars(a)[:max_bars]:

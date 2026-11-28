@@ -52,8 +52,9 @@ def test_friendly_errors() -> None:
 
 
 def test_display_names() -> None:
-    assert display_name("A#:min7") == "A#m7"
-    assert display_name("A#:min7", flats=True) == "Bbm7"
+    assert display_name("A#:min7") == "Bbm7"  # C major when the key is unknown
+    assert display_name("A#:min7", (11, False)) == "A#m7"  # B major: A# is in the scale
+    assert display_name("A#:min7", (10, False)) == "Bbm7"
     assert display_name("G") == "G"
     assert display_name("B:hdim7") == "Bm7b5"
     assert display_name("N") == "N.C."
