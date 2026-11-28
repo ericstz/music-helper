@@ -30,7 +30,7 @@ describe('ChordGrid', () => {
 
 describe('NowNext', () => {
   it('shows the current and next chord', () => {
-    render(<NowNext now="Ebm7" next="Ab" inBeats={1} />)
+    render(<NowNext now={{ label: 'D#:min7', name: 'Ebm7' }} next={{ label: 'G#', name: 'Ab' }} inBeats={1} />)
     expect(screen.getByTestId('now-chord')).toHaveTextContent('Ebm7')
     expect(screen.getByTestId('next-chord')).toHaveTextContent('Ab')
     expect(screen.getByText('in 1 beat')).toBeInTheDocument()

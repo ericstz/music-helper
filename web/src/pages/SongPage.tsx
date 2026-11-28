@@ -1,13 +1,16 @@
 import { ArrowLeft } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import useSWR from 'swr'
-import { fetcher, type Health, type SongDetail } from '../api'
+import useSWR, { mutate } from 'swr'
+import { api, fetcher, type Health, type SongDetail } from '../api'
 import { ChordGrid } from '../components/ChordGrid'
 import { NowNext } from '../components/NowNext'
+import { PracticeBar } from '../components/PracticeBar'
 import { Transport } from '../components/Transport'
 import { songMeta } from '../format'
 import { displayName } from '../music/chords'
 import { buildBars, nextChange } from '../music/grid'
+import { INSTRUMENTS, type Instrument } from '../music/instruments'
+import { SPEEDS, shownChords, shownFlats, soundingKey, type PracticeSettings } from '../music/practice'
 import { AudioPlayer } from '../player/AudioPlayer'
 import type { PlayerHandle, PlayerMode } from '../player/types'
 import { usePlaybackClock } from '../player/usePlaybackClock'
@@ -16,13 +19,62 @@ import { YouTubePlayer } from '../player/YouTubePlayer'
 import { go } from '../router'
 
 const MODE_KEY = 'mh.playerMode'
+const INSTRUMENT_KEY = 'mh.instrument'
+const SAVE_DELAY_MS = 400
 
-function savedMode(): PlayerMode {
+// per-device choices (private mode: not remembered)
+function load(key: string): string | null {
   try {
-    return localStorage.getItem(MODE_KEY) === 'audio' ? 'audio' : 'video'
+    return localStorage.getItem(key)
   } catch {
-    return 'video'
+    return null
   }
+}
+function store(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* not remembered */
+  }
+}
+const savedMode = (): PlayerMode => (load(MODE_KEY) === 'audio' ? 'audio' : 'video')
+const savedInstrument = (): Instrument => INSTRUMENTS.find((i) => i === load(INSTRUMENT_KEY)) ?? 'piano'
+
+/** Practice settings of a song: applied at once, saved on the PC shortly after the last change. */
+function useSongSettings(song: SongDetail) {
+  const [settings, setSettings] = useState<PracticeSettings>({
+    transpose: song.transpose,
+    capo: song.capo,
+    speed: song.speed,
+    simplify: song.simplify,
+  })
+  const pending = useRef<Partial<PracticeSettings>>({})
+  const timer = useRef<number | undefined>(undefined)
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current)
+    const patch = pending.current
+    pending.current = {}
+    if (Object.keys(patch).length === 0) return
+    const key = `/api/songs/${encodeURIComponent(song.id)}`
+    api
+      .patchSong(song.id, patch)
+      .then((updated) => mutate(key, updated, { revalidate: false }))
+      .catch(() => {
+        /* offline: kept on screen, saved with the next change */
+        pending.current = { ...patch, ...pending.current }
+      })
+  }, [song.id])
+  useEffect(() => flush, [flush]) // leaving the page saves what is pending
+  const change = useCallback(
+    (patch: Partial<PracticeSettings>) => {
+      setSettings((s) => ({ ...s, ...patch }))
+      pending.current = { ...pending.current, ...patch }
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(flush, SAVE_DELAY_MS)
+    },
+    [flush],
+  )
+  return [settings, change] as const
 }
 
 export function SongPage({ id }: { id: string }) {
@@ -77,13 +129,17 @@ function SongView({ song }: { song: SongDetail }) {
   const [videoProblem, setVideoProblem] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const [resumeAt, setResumeAt] = useState(0)
+  const [settings, changeSettings] = useSongSettings(song)
+  const [instrument, setInstrument] = useState<Instrument>(savedInstrument)
+  const [videoRate, setVideoRate] = useState<{ rate: number; speeds: number[] } | null>(null)
   const player = useRef<PlayerHandle>(null)
   const { beatIndex, time } = usePlaybackClock(player, a.beats)
 
-  const flats = a.key?.spelling === 'flat'
-  const names = useMemo(() => a.chords.map((c) => displayName(c, flats)), [a.chords, flats])
+  const chords = useMemo(() => shownChords(a, settings, instrument), [a, settings, instrument])
+  const flats = shownFlats(a, settings, instrument)
+  const names = useMemo(() => chords.map((c) => displayName(c, flats)), [chords, flats])
   const bars = useMemo(() => buildBars(a.beats.length, a.downbeats, a.beats_per_bar), [a])
-  const next = nextChange(a.chords, beatIndex)
+  const next = nextChange(chords, beatIndex)
 
   const seek = useCallback((t: number) => player.current?.seek(t), [])
   const toggle = useCallback(() => {
@@ -95,12 +151,13 @@ function SongView({ song }: { song: SongDetail }) {
   const switchMode = (m: PlayerMode) => {
     setResumeAt(player.current?.getTime() ?? 0)
     setPlaying(false)
+    setVideoRate(null)
     setMode(m)
-    try {
-      localStorage.setItem(MODE_KEY, m)
-    } catch {
-      /* private mode: not remembered */
-    }
+    store(MODE_KEY, m)
+  }
+  const chooseInstrument = (i: Instrument) => {
+    setInstrument(i)
+    store(INSTRUMENT_KEY, i)
   }
 
   // space bar: play / pause (when not typing)
@@ -119,12 +176,17 @@ function SongView({ song }: { song: SongDetail }) {
   return (
     <>
       <div className="flex shrink-0 flex-wrap gap-4">
+        {/* the chords matter more than the picture: in portrait the video gets a third of the width */}
         {useVideo && (
-          <div className="w-[22rem] max-w-full">
+          <div className="w-[min(22rem,34%)] min-w-48">
             <YouTubePlayer
               ref={player}
               videoId={videoId}
               startAt={resumeAt}
+              rate={settings.speed}
+              onRate={(rate, available) =>
+                setVideoRate({ rate, speeds: available.filter((r) => r >= SPEEDS[0] && r <= SPEEDS[SPEEDS.length - 1]) })
+              }
               onPlayingChange={setPlaying}
               onUnavailable={(why) => {
                 setResumeAt(0)
@@ -135,18 +197,32 @@ function SongView({ song }: { song: SongDetail }) {
         )}
         <div className="min-w-72 flex-1">
           <NowNext
-            now={beatIndex >= 0 ? names[beatIndex] : null}
-            next={next >= 0 ? names[next] : null}
+            now={beatIndex >= 0 ? { label: chords[beatIndex], name: names[beatIndex] } : null}
+            next={next >= 0 ? { label: chords[next], name: names[next] } : null}
             inBeats={next >= 0 ? next - Math.max(beatIndex, 0) : null}
+            instrument={instrument}
           />
         </div>
       </div>
       {videoProblem && <VideoProblem reason={videoProblem} />}
-      {!useVideo && <AudioPlayer ref={player} src={song.audio_url} startAt={resumeAt} onPlayingChange={setPlaying} />}
+      {!useVideo && (
+        <AudioPlayer ref={player} src={song.audio_url} startAt={resumeAt} rate={settings.speed} onPlayingChange={setPlaying} />
+      )}
+      <div className="shrink-0">
+        <PracticeBar
+          settings={settings}
+          instrument={instrument}
+          soundingKey={soundingKey(a, settings.transpose)}
+          actualSpeed={useVideo && videoRate ? videoRate.rate : settings.speed}
+          speeds={useVideo && videoRate?.speeds.length ? videoRate.speeds : SPEEDS}
+          onChange={changeSettings}
+          onInstrument={chooseInstrument}
+        />
+      </div>
       <div className="min-h-0 flex-1">
         <ChordGrid
           bars={bars}
-          chords={a.chords}
+          chords={chords}
           names={names}
           currentBeat={beatIndex}
           onSeekBeat={(b) => {

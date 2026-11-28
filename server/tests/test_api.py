@@ -201,7 +201,13 @@ def test_patch_settings(client_with_song: tuple[TestClient, str]) -> None:
     assert r.status_code == 200
     d = c.get(f"/api/songs/{sid}").json()
     assert (d["transpose"], d["capo"], d["title"]) == (-2, 3, "Renamed")
+    assert (d["speed"], d["simplify"]) == (1.0, False)  # defaults
+    r = c.patch(f"/api/songs/{sid}", json={"speed": 0.75, "simplify": True})
+    assert (r.json()["speed"], r.json()["simplify"], r.json()["capo"]) == (0.75, True, 3)
+    r = c.patch(f"/api/songs/{sid}", json={"simplify": False})  # False is a value, not "unset"
+    assert r.json()["simplify"] is False
     assert c.patch(f"/api/songs/{sid}", json={"transpose": 20}).status_code == 422
+    assert c.patch(f"/api/songs/{sid}", json={"speed": 3}).status_code == 422
     assert c.patch("/api/songs/nope", json={"capo": 1}).status_code == 404
 
 

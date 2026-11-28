@@ -5,7 +5,9 @@ id < 168, 168 = X, 169 = N. Roots use sharps with C = 0. Labels follow BTC / mir
 ("C", "C:min", "G:7", "N"), the major chord being written as the bare root.
 """
 
+import json
 from dataclasses import dataclass
+from typing import Any
 
 ROOTS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 QUALITIES = (
@@ -88,6 +90,8 @@ def label_of_class(class_id: int) -> str:
 
 
 FLAT_ROOTS = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
+# keys spelled with flats: F Bb Eb Ab Db Gb major (minor keys use their relative major)
+FLAT_MAJOR_TONICS = (5, 10, 3, 8, 1, 6)
 # how musicians write each quality after the root
 SUFFIX = {
     "maj": "", "min": "m", "dim": "dim", "aug": "aug", "min6": "m6", "maj6": "6", "min7": "m7",
@@ -105,3 +109,24 @@ def display_name(label: str, flats: bool = False) -> str:
     root, _, quality = label.partition(":")
     name = FLAT_ROOTS[ROOTS.index(root)] if flats else root
     return name + SUFFIX[quality or "maj"]
+
+
+def web_tables() -> dict[str, Any]:
+    """The tables the web app needs, as web/src/music/vocab.json (checked by tests/test_vocab.py)."""
+    return {
+        "roots": ROOTS,
+        "flat_roots": FLAT_ROOTS,
+        "qualities": QUALITIES,
+        "intervals": INTERVALS,
+        "simple": SIMPLE,
+        "suffix": SUFFIX,
+        "flat_major_tonics": FLAT_MAJOR_TONICS,
+    }
+
+
+def web_tables_json() -> str:
+    return json.dumps(web_tables(), indent=2) + "\n"
+
+
+if __name__ == "__main__":  # regenerate: python -m music_helper_server.pipeline.vocab > ...
+    print(web_tables_json(), end="")

@@ -1,27 +1,69 @@
-// Chord labels from the analysis (BTC / mir_eval: "C", "A#:min7", "N", "X") -> what musicians read.
-// Mirrors server pipeline/vocab.py display_name.
+// Chord labels from the analysis (BTC / mir_eval: "C", "A#:min7", "N", "X") -> what musicians read,
+// plus transposition. The tables come from the server (pipeline/vocab.py, exported as vocab.json;
+// server/tests/test_vocab.py fails when this copy is stale).
 
-const SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-const FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
-const SUFFIX: Record<string, string> = {
-  maj: '', min: 'm', dim: 'dim', aug: 'aug', min6: 'm6', maj6: '6', min7: 'm7', minmaj7: 'm(maj7)',
-  maj7: 'maj7', '7': '7', dim7: 'dim7', hdim7: 'm7b5', sus2: 'sus2', sus4: 'sus4',
+import vocab from './vocab.json'
+
+export const ROOTS: readonly string[] = vocab.roots
+const FLAT_ROOTS: readonly string[] = vocab.flat_roots
+export const QUALITIES: readonly string[] = vocab.qualities
+const INTERVALS: Record<string, number[]> = vocab.intervals
+const SUFFIX: Record<string, string> = vocab.suffix
+const FLAT_MAJOR_TONICS: readonly number[] = vocab.flat_major_tonics
+
+export interface Chord {
+  root: number // pitch class, C = 0
+  quality: string // one of QUALITIES
+}
+
+/** "A#:min7" -> {root: 10, quality: "min7"}; null for N, X or anything unknown. */
+export function parseLabel(label: string): Chord | null {
+  const [name, quality = 'maj'] = label.split(':')
+  const root = ROOTS.indexOf(name)
+  return root >= 0 && quality in INTERVALS ? { root, quality } : null
+}
+
+export function labelOf(c: Chord): string {
+  return c.quality === 'maj' ? ROOTS[c.root] : `${ROOTS[c.root]}:${c.quality}`
 }
 
 /** Pitch class of the root (C = 0), or null for N / X. */
 export function rootOf(label: string): number | null {
-  if (label === 'N' || label === 'X') return null
-  const root = label.split(':')[0]
-  const i = SHARP.indexOf(root)
-  return i >= 0 ? i : null
+  return parseLabel(label)?.root ?? null
+}
+
+/** Pitch classes of the chord, root first, in interval order. */
+export function pitchClasses(c: Chord): number[] {
+  return INTERVALS[c.quality].map((i) => (c.root + i) % 12)
+}
+
+/** Semitone intervals above the root (root position). */
+export function intervalsOf(quality: string): readonly number[] {
+  return INTERVALS[quality]
+}
+
+/** Move a label by some semitones; N and X are unchanged. */
+export function transposeLabel(label: string, semitones: number): string {
+  const c = parseLabel(label)
+  if (!c || semitones % 12 === 0) return label
+  return labelOf({ root: (((c.root + semitones) % 12) + 12) % 12, quality: c.quality })
+}
+
+/** Keys spelled with flats (same rule as the server's Key.prefers_flats). */
+export function keyPrefersFlats(tonic: number, minor: boolean): boolean {
+  return FLAT_MAJOR_TONICS.includes(minor ? (tonic + 3) % 12 : tonic)
+}
+
+export function keyName(tonic: number, minor: boolean): string {
+  const names = keyPrefersFlats(tonic, minor) ? FLAT_ROOTS : ROOTS
+  return `${names[tonic]} ${minor ? 'minor' : 'major'}`
 }
 
 /** "A#:min7" -> "A#m7", or "Bbm7" with flats; "N" -> "N.C."; "X" -> "?". */
 export function displayName(label: string, flats = false): string {
   if (label === 'N') return 'N.C.'
   if (label === 'X') return '?'
-  const [root, quality = 'maj'] = label.split(':')
-  const pc = SHARP.indexOf(root)
-  const name = pc >= 0 && flats ? FLAT[pc] : root
-  return name + (SUFFIX[quality] ?? `:${quality}`)
+  const c = parseLabel(label)
+  if (!c) return label
+  return (flats ? FLAT_ROOTS : ROOTS)[c.root] + SUFFIX[c.quality]
 }

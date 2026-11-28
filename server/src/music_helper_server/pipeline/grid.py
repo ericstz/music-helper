@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
-from music_helper_server.pipeline.vocab import N_CLASS, ROOTS, chord_from_class
+from music_helper_server.pipeline.vocab import FLAT_MAJOR_TONICS, N_CLASS, ROOTS, chord_from_class
 
 FloatArray = npt.NDArray[np.float64]
 IntArray = npt.NDArray[np.int64]
@@ -67,7 +67,7 @@ class Key:
     def prefers_flats(self) -> bool:
         """Flat keys: F Bb Eb Ab Db Gb major and their relative minors."""
         major_tonic = (self.tonic + 3) % 12 if self.minor else self.tonic
-        return major_tonic in (5, 10, 3, 8, 1, 6)
+        return major_tonic in FLAT_MAJOR_TONICS
 
     @property
     def name(self) -> str:

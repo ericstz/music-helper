@@ -8,7 +8,7 @@ GET    /api/jobs/{id}/events        the same as Server-Sent Events until done/er
 GET    /api/songs                   library (summaries, newest first)
 GET    /api/songs/{id}              summary + per-song settings + the Analysis document
 GET    /api/songs/{id}/audio        the audio, with HTTP Range (seeking)
-PATCH  /api/songs/{id}   {title?, transpose?, capo?}
+PATCH  /api/songs/{id}   {title?, transpose?, capo?, speed?, simplify?}
 DELETE /api/songs/{id}
 """
 
@@ -73,6 +73,8 @@ class SongDetail(SongSummary):
     source_ref: str
     transpose: int
     capo: int
+    speed: float
+    simplify: bool
     audio_url: str
     analysis: Analysis
 
@@ -90,6 +92,8 @@ class SongPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=300)
     transpose: int | None = Field(default=None, ge=-11, le=11)
     capo: int | None = Field(default=None, ge=0, le=11)
+    speed: float | None = Field(default=None, ge=0.25, le=2)
+    simplify: bool | None = None
 
 
 def _summary(s: Song) -> SongSummary:
@@ -104,6 +108,7 @@ def _summary(s: Song) -> SongSummary:
 def _detail(s: Song) -> SongDetail:
     return SongDetail(
         **_summary(s).model_dump(), source_ref=s.source_ref, transpose=s.transpose, capo=s.capo,
+        speed=s.speed, simplify=s.simplify,
         audio_url=f"/api/songs/{s.id}/audio", analysis=s.analysis,
     )  # fmt: skip
 

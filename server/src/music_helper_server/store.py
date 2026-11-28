@@ -26,10 +26,17 @@ CREATE TABLE IF NOT EXISTS songs (
     analysis    TEXT NOT NULL,              -- Analysis JSON (pipeline/analysis.py)
     transpose   INTEGER NOT NULL DEFAULT 0, -- semitones, -11..11
     capo        INTEGER NOT NULL DEFAULT 0, -- fret, 0..11
+    speed       REAL NOT NULL DEFAULT 1.0,  -- playback rate, 0.25..2
+    simplify    INTEGER NOT NULL DEFAULT 0, -- 1: show the triad family (Analysis.chords_simple)
     created_at  REAL NOT NULL,
     updated_at  REAL NOT NULL
 );
 """
+# columns added after the first release: (name, definition) for ALTER TABLE on older databases
+ADDED_COLUMNS = (
+    ("speed", "REAL NOT NULL DEFAULT 1.0"),
+    ("simplify", "INTEGER NOT NULL DEFAULT 0"),
+)
 
 
 @dataclass(frozen=True)
@@ -45,6 +52,8 @@ class Song:
     analysis: Analysis
     transpose: int
     capo: int
+    speed: float
+    simplify: bool
     created_at: float
     updated_at: float
 
@@ -56,6 +65,10 @@ class Store:
         self.path = data_dir / "music_helper.sqlite3"
         with self._conn() as c:
             c.executescript(SCHEMA)
+            have = {r["name"] for r in c.execute("PRAGMA table_info(songs)")}
+            for name, definition in ADDED_COLUMNS:
+                if name not in have:
+                    c.execute(f"ALTER TABLE songs ADD COLUMN {name} {definition}")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -71,6 +84,7 @@ class Store:
     def _song(row: sqlite3.Row) -> Song:
         d = dict(row)
         d["analysis"] = Analysis.model_validate_json(d["analysis"])
+        d["simplify"] = bool(d["simplify"])
         return Song(**d)
 
     def add(
@@ -102,7 +116,7 @@ class Store:
         return [self._song(r) for r in rows]
 
     def update(self, song_id: str, **fields: object) -> Song | None:
-        allowed = {"title", "transpose", "capo"}
+        allowed = {"title", "transpose", "capo", "speed", "simplify"}
         sets = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if sets:
             cols = ", ".join(f"{k} = ?" for k in sets)

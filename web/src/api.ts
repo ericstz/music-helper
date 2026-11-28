@@ -59,6 +59,8 @@ export interface SongDetail extends SongSummary {
   source_ref: string
   transpose: number
   capo: number
+  speed: number
+  simplify: boolean
   audio_url: string
   analysis: Analysis
 }
@@ -119,7 +121,7 @@ export const api = {
     form.append('file', file)
     return request<AnalyzeResponse>('/api/songs/upload', { method: 'POST', body: form })
   },
-  patchSong: (id: string, patch: Partial<Pick<SongDetail, 'title' | 'transpose' | 'capo'>>) =>
+  patchSong: (id: string, patch: Partial<Pick<SongDetail, 'title' | 'transpose' | 'capo' | 'speed' | 'simplify'>>) =>
     request<SongDetail>(`/api/songs/${encodeURIComponent(id)}`, json('PATCH', patch)),
   deleteSong: (id: string) => request<void>(`/api/songs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 }

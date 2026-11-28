@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { displayName, rootOf } from './chords'
+import type { Analysis } from '../api'
+import { displayName, keyName, keyPrefersFlats, parseLabel, rootOf, transposeLabel } from './chords'
 import { barsPerRow, beatIndexAt, buildBars, nextChange } from './grid'
+import { nearestRate, shownChords, shownFlats, soundingKey, type PracticeSettings } from './practice'
 
 describe('chord names', () => {
   it('reads like a lead sheet', () => {
@@ -57,5 +59,56 @@ describe('grid', () => {
     expect(barsPerRow(1300)).toBe(4)
     expect(barsPerRow(760)).toBe(2)
     expect(barsPerRow(250)).toBe(1)
+  })
+})
+
+describe('transposition', () => {
+  it('moves roots, keeps qualities, leaves N and X alone', () => {
+    expect(transposeLabel('A#:min7', 2)).toBe('C:min7')
+    expect(transposeLabel('C', -1)).toBe('B')
+    expect(transposeLabel('G:7', 12)).toBe('G:7')
+    expect(transposeLabel('N', 3)).toBe('N')
+    expect(transposeLabel('X', 3)).toBe('X')
+    expect(parseLabel('E:nope')).toBeNull()
+  })
+
+  it('names keys like the server', () => {
+    expect(keyName(0, false)).toBe('C major')
+    expect(keyName(10, false)).toBe('Bb major')
+    expect(keyName(2, true)).toBe('D minor') // relative of F major: flats
+    expect(keyName(6, true)).toBe('F# minor')
+    expect(keyPrefersFlats(2, true)).toBe(true)
+  })
+})
+
+const analysis = {
+  key: { tonic: 0, mode: 'major', name: 'C major', spelling: 'sharp', confidence: 1 },
+  chords: ['N', 'C:maj7', 'A:min7', 'G:7'],
+  chords_simple: ['N', 'C', 'A:min', 'G'],
+} as unknown as Analysis
+const base: PracticeSettings = { transpose: 0, capo: 0, speed: 1, simplify: false }
+
+describe('practice settings', () => {
+  it('transposes the shown chords and their spelling', () => {
+    const s = { ...base, transpose: 3 } // C major -> Eb major: flats
+    expect(shownChords(analysis, s, 'piano')).toEqual(['N', 'D#:maj7', 'C:min7', 'A#:7'])
+    expect(shownFlats(analysis, s, 'piano')).toBe(true)
+    expect(soundingKey(analysis, 3)).toBe('Eb major')
+  })
+
+  it('shows capo shapes on fretted instruments only', () => {
+    const s = { ...base, transpose: 3, capo: 3 }
+    expect(shownChords(analysis, s, 'guitar')).toEqual(analysis.chords) // play C shapes, sound Eb
+    expect(shownChords(analysis, s, 'piano')[1]).toBe('D#:maj7')
+    expect(soundingKey(analysis, s.transpose)).toBe('Eb major')
+  })
+
+  it('simplifies with the server triads', () => {
+    expect(shownChords(analysis, { ...base, simplify: true, transpose: 2 }, 'piano')).toEqual(['N', 'D', 'B:min', 'A'])
+  })
+
+  it('snaps speed to what the player offers', () => {
+    expect(nearestRate(0.8, [0.25, 0.5, 0.75, 1, 1.25])).toBe(0.75)
+    expect(nearestRate(0.8, null)).toBe(0.8)
   })
 })

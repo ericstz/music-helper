@@ -549,17 +549,19 @@ YouTube IFrame player (or audio only), NOW/NEXT chord, beat grid with real bars 
 - [x] Screenshots at 1200x2000 and 2000x1200 look right
 
 ### D3 · Diagrams and practice controls
-status: backlog
+status: done
 priority: P2
 labels: web
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 SVG piano (default), guitar and ukulele diagrams for every quality; transpose, capo, speed and Simplify.
 
 #### Done when
-- [ ] Every chord quality of the vocabulary has a piano diagram (tested) and a guitar/ukulele shape or a generated fallback
-- [ ] Transpose, capo, speed and Simplify work and are saved per song
+- [x] Every chord quality of the vocabulary has a piano diagram (tested) and a guitar/ukulele shape or a generated fallback
+- [x] Transpose, capo, speed and Simplify work and are saved per song
 
 ### D4 · Installable PWA, Share target and launcher
 status: backlog

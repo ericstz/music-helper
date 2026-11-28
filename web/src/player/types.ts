@@ -6,7 +6,6 @@ export interface PlayerHandle {
   play(): void
   pause(): void
   seek(seconds: number): void
-  setRate(rate: number): void
 }
 
 export type PlayerMode = 'video' | 'audio'
