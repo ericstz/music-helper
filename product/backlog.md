@@ -181,10 +181,12 @@ uv run --directory server python -c "import torch; print(torch.__version__, torc
 ```
 
 ### B2 · BTC large-vocabulary chords, matching the reference
-status: todo
+status: done
 priority: P1
 labels: audio, model
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 Plan: docs/plan-pc-backend.md section 3 (Pipeline) and section 7.
 
@@ -202,28 +204,33 @@ The server recognizes ~170 chord types with BTC's large-vocabulary model, with o
 - librosa only if needed for an identical CQT; record its version.
 
 #### Task 1 · @audio · Reference run and golden labels
+status: done
+
 Write scripts/fetch-models.ps1. Extend reference/synth.py with 7th, maj7, m7, sus4, dim chords and a 3/4 song (truth JSON as before). Run BTC's published inference path (vendored, read first) on: the extended synthetic songs, sample2.wav, and one real song if the owner provides it; save frame labels to server/tests/golden/btc_*.json together with the audio checksum.
 
 #### Task 2 · @audio · Pipeline chord step
 needs: 1
+status: done
 
 Implement `pipeline/chords.py`: decode (ffmpeg) → CQT → normalize → BTC → frame labels + probabilities, on GPU when available, CPU otherwise. Expose the chord vocabulary as data (root, quality, intervals) for later stories.
 
 #### Task 3 · @tester · Golden tests
 needs: 2
+status: done
 
 pytest comparing pipeline/chords.py with the golden labels (identical labels; CQT max abs difference reported). Also report accuracy against the synthetic truth and timing for a 4-minute song on CPU and GPU.
 
 #### Task 4 · @reviewer · Review
 needs: 3
+status: done
 
 Review the diff: vendoring and licenses, weights handling (no full unpickling), golden test strength, CPU/GPU device handling.
 
 #### Done when
-- [ ] Labels identical to BTC's published inference on all golden inputs
+- [x] Labels identical to BTC's published inference on all golden inputs
 - [ ] Synthetic 7th/sus/dim chords recognized (accuracy reported per quality)
-- [ ] Weights fetched by script with a sha256 check, never committed
-- [ ] Timing for a 4-minute song reported on CPU and GPU
+- [x] Weights fetched by script with a sha256 check, never committed
+- [x] Timing for a 4-minute song reported on CPU and GPU
 
 #### Verify
 ```powershell
@@ -359,6 +366,51 @@ Run it on the owner's chosen song and on a local file; report timings and paste 
 #### Verify
 ```powershell
 uv run --directory server mh analyze "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+```
+
+### B7 · Real-music evaluation set and loudness normalization
+status: backlog
+priority: P1
+labels: audio, model, evaluation
+created: 2026-11-28
+
+Follow-up of B2 (docs/results-b2-btc.md): BTC is level-sensitive (-6 dB changes ~16% of a real song's labels) and its rare qualities were only measured on synthetic audio.
+
+#### Goal
+Chord accuracy measured on real recordings with reference annotations, and a loudness normalization chosen by that measurement.
+
+#### Context
+- Metrics: mir_eval chord metrics (root, majmin, sevenths, tetrads, mirex) + our "same notes", per song and overall.
+- Data: BTC was trained on Isophonics, Robbie Williams and UsPop2002, so evaluate on songs **outside** those, e.g. McGill Billboard annotations (public; audio from YouTube for personal evaluation, needs the owner's OK) plus a few songs the owner knows and plays, with hand-written chord charts.
+- Alignment: the YouTube audio and the annotation can be offset by a few seconds; estimate the offset per song (search maximizing agreement) and store it in the manifest.
+- Normalization candidates: none; feature mean matched to the checkpoint's training mean (-2.228); audio loudness (EBU R128 / LUFS) to a fixed target.
+
+#### Constraints
+- Annotations and the manifest (URLs, offsets) can be committed; audio never.
+- The chosen normalization must keep the B2 golden test valid (golden = published behaviour, normalization as a separate, tested step).
+
+#### Task 1 · @audio · Evaluation harness and set
+Write reference/eval_btc.py and a manifest of at least 10 songs outside BTC's training data (owner approves the list first). Report per-song and overall metrics for the current pipeline.
+
+#### Task 2 · @audio · Loudness normalization
+needs: 1
+
+Implement the candidates, measure each on the set (and at -12/-6/0/+3 dB), and make the best one the pipeline default if it beats "none".
+
+#### Task 3 · @reviewer · Review
+needs: 2
+
+Check the metrics code (mir_eval usage, alignment), training-set contamination, and that the normalization is a separate tested step.
+
+#### Done when
+- [ ] (owner) Song list approved
+- [ ] Metrics table for >= 10 real songs in docs/results-b7-eval.md
+- [ ] Normalization chosen by measurement; accuracy at -6 dB within 2 points of 0 dB
+
+#### Verify
+```powershell
+uv run --directory server python -I ../reference/eval_btc.py
+uv run --directory server pytest -q
 ```
 
 ## C · API and storage

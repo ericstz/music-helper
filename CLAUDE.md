@@ -26,7 +26,17 @@ uv run --directory server mypy src tests        # types (strict)
 uv run --directory server pytest -q             # tests
 uv run --directory server mh info               # versions, GPU, data folder
 uv run --directory server music-helper-server   # start the server (0.0.0.0:8443, HTTP until A1)
+.\scripts\fetch-models.ps1                      # model weights -> server\models (sha256-checked)
 ```
+
+Reference / measurements (server environment; scripts live in `reference/`):
+
+```powershell
+uv run --directory server python -I ../reference/make_golden_btc.py [real-audio...]  # golden labels
+uv run --directory server python -I ../reference/measure_btc.py [real-audio]          # accuracy, timing
+```
+
+Results of finished audio stories: `docs/results-*.md`.
 
 v2 web (created by story D1; update when it exists):
 

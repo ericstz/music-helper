@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8443
     data_dir: Path = _default_data_dir()
+    # model weights, downloaded by scripts/fetch-models.ps1 (gitignored)
+    models_dir: Path = Path(__file__).resolve().parents[2] / "models"
+
+    @property
+    def btc_weights(self) -> Path:
+        return self.models_dir / "btc" / "btc_model_large_voca.pt"
 
 
 @lru_cache

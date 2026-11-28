@@ -10,6 +10,8 @@ dependencies = [
     "pydantic-settings>=2.6",
     "numpy>=2.3",
     "torch>=2.14,<2.15",
+    "librosa>=1.0.1",
+    "soundfile>=0.14.0",
 ]
 
 [project.scripts]
@@ -55,6 +57,12 @@ python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
 
+[[tool.mypy.overrides]]
+module = ["librosa", "librosa.*", "soundfile", "synth"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra -q --strict-markers"
+# BTC's last 10 s chunk can be shorter than librosa's FFT size: expected, as upstream
+filterwarnings = ["ignore:n_fft=.*is too large for input signal:UserWarning"]
