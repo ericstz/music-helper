@@ -17,28 +17,22 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import btc_ref  # noqa: E402
-import synth  # noqa: E402
 
 from music_helper_server.pipeline.chords import decode_audio  # noqa: E402
 from music_helper_server.vendor.btc import load_btc  # noqa: E402
 
 GOLDEN = HERE.parent / "server" / "tests" / "golden"
 
-# Each quality of BTC's vocabulary appears at least once (dim, aug, sus2, 6ths, dim7, ...).
-SYNTH_SONGS = {
-    "pop7": {"bpm": 96, "progression": "C G7 Am7 Fmaj7", "beats_per_bar": 4},
-    "jazz": {"bpm": 110, "progression": "Dm7 G7 Cmaj7 A7 Bm7b5 E7 Am6 Am", "beats_per_bar": 4},
-    "waltz": {"bpm": 90, "progression": "F Dm Gsus4 C7", "beats_per_bar": 3},
-    "color": {"bpm": 100, "progression": "Esus2 Caug Bdim7 Ammaj7 D6 Gm6 F#dim Bb", "beats_per_bar": 4},
-}
-SYNTH_SR = 22050
-SYNTH_REPEATS = 2
+from test_songs import REPEATS as SYNTH_REPEATS  # noqa: E402
+from test_songs import SONGS, render  # noqa: E402
+from test_songs import SR as SYNTH_SR  # noqa: E402
+
+# B2 goldens: the four songs covering BTC's vocabulary
+SYNTH_SONGS = {k: v for k, v in SONGS.items() if not k.startswith("v01_")}
 
 
 def render_synth(params):
-    pcm, truth = synth.render(params["bpm"], params["progression"], repeats=SYNTH_REPEATS,
-                              beats_per_bar=params["beats_per_bar"], sr=SYNTH_SR)
-    return (pcm.astype(np.float32) / 32768.0), truth  # librosa.load scaling of int16
+    return render(params)
 
 
 def sha(wav):

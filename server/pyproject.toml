@@ -12,6 +12,8 @@ dependencies = [
     "torch>=2.14,<2.15",
     "librosa>=1.0.1",
     "soundfile>=0.14.0",
+    "einops==0.8.2",
+    "rotary-embedding-torch==0.9.2",
 ]
 
 [project.scripts]
@@ -58,7 +60,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["librosa", "librosa.*", "soundfile", "synth"]
+module = ["librosa", "librosa.*", "soundfile", "synth", "test_songs", "rotary_embedding_torch"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

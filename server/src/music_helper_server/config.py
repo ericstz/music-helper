@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     def btc_weights(self) -> Path:
         return self.models_dir / "btc" / "btc_model_large_voca.pt"
 
+    @property
+    def beat_this_checkpoint(self) -> Path:
+        return self.models_dir / "beat_this" / "final0.ckpt"
+
 
 @lru_cache
 def get_settings() -> Settings:

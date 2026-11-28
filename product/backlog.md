@@ -271,10 +271,12 @@ uv run --directory server pytest -q tests/test_chords.py
 ```
 
 ### B4 · Beat and downbeat tracker benchmark
-status: todo
+status: done
 priority: P1
 labels: audio, model
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 Decision 5 of the plan: benchmark Beat This! and madmom, keep the better one.
 
@@ -288,16 +290,19 @@ The pipeline gives beats, downbeats (bar lines) and the time signature, using th
 - v0.1 heuristic for comparison: engine/src/main/kotlin/musichelper/engine/BeatTracker.kt (reference/beats_ref.py).
 
 #### Task 1 · @audio · Benchmark and integrate
+status: done
+
 Install and run both trackers (read their code paths first; weights_only rule). Measure on synthetic songs: beat F-measure (70 ms), downbeat F-measure, time-signature correctness, runtime. Integrate the winner as `pipeline/beats.py`, keeping a switch to the other one if both install.
 
 #### Task 2 · @tester · Tests
 needs: 1
+status: done
 
 pytest on the synthetic songs: beat error under 20 ms median, correct downbeats and time signature for the 4/4 and 3/4 songs.
 
 #### Done when
-- [ ] A comparison table (F-measures, time signature, runtime) is written in the story or docs/
-- [ ] `pipeline/beats.py` returns beats, downbeats and the time signature, with tests passing
+- [x] A comparison table (F-measures, time signature, runtime) is written in the story or docs/
+- [x] `pipeline/beats.py` returns beats, downbeats and the time signature, with tests passing
 
 #### Verify
 ```powershell
