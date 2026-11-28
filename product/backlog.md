@@ -83,11 +83,11 @@ You keep the documentation true to the code.
 - End with: files changed, what you left out and why.
 
 ## A · Environment & LAN
-status: todo
+status: doing
 goal: The tablet reaches the PC server over HTTPS on the home network, with no browser warning.
 
 ### A1 · Server reachable from the tablet over HTTPS
-status: backlog
+status: doing
 priority: P2
 labels: setup, network, owner
 created: 2026-11-28

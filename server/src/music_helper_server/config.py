@@ -25,6 +25,15 @@ class Settings(BaseSettings):
     web_dist: Path = Path(__file__).resolve().parents[3] / "web" / "dist"
 
     @property
+    def cert_files(self) -> tuple[Path, Path] | None:
+        """(certificate, key) written by scripts/make-cert.ps1, or None (then the server uses HTTP)."""
+        cert, key = (
+            self.data_dir / "certs" / "server.pem",
+            self.data_dir / "certs" / "server-key.pem",
+        )
+        return (cert, key) if cert.exists() and key.exists() else None
+
+    @property
     def btc_weights(self) -> Path:
         return self.models_dir / "btc" / "btc_model_large_voca.pt"
 

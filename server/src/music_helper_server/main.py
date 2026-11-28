@@ -1,15 +1,36 @@
-"""`music-helper-server`: start the API (HTTP for now; HTTPS comes with story A1)."""
+"""`music-helper-server`: start the API and the web app.
+
+HTTPS when scripts/make-cert.ps1 has written a certificate (needed on the tablet for installing the
+PWA, the Share target and the microphone), plain HTTP otherwise.
+"""
+
+import socket
 
 import uvicorn
 
 from music_helper_server.config import get_settings
 
 
+def lan_addresses() -> list[str]:
+    """IPv4 addresses of this PC on the local network (for the startup message)."""
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+    except OSError:
+        return []
+    return sorted({str(i[4][0]) for i in infos if not str(i[4][0]).startswith("127.")})
+
+
 def run() -> None:
     settings = get_settings()
+    certs = settings.cert_files
+    scheme = "https" if certs else "http"
+    for ip in lan_addresses() or ["127.0.0.1"]:
+        print(f"Music Helper: {scheme}://{ip}:{settings.port}/", flush=True)
     uvicorn.run(
         "music_helper_server.app:create_app",
         factory=True,
         host=settings.host,
         port=settings.port,
+        ssl_certfile=str(certs[0]) if certs else None,
+        ssl_keyfile=str(certs[1]) if certs else None,
     )
