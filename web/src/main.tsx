@@ -1,8 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-// Linden Hill (old-style serif, one weight), bundled so the installed app has it offline
-import '@fontsource/linden-hill/400.css'
-import '@fontsource/linden-hill/400-italic.css'
+// Fraunces (variable serif: weights 100-900, optical size), bundled so the installed app has it
+// offline
+import '@fontsource-variable/fraunces/opsz.css'
+import '@fontsource-variable/fraunces/opsz-italic.css'
 import './index.css'
 import App from './App.tsx'
 

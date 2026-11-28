@@ -771,7 +771,7 @@ Select bars to loop; optional +5% speed after each clean pass up to 100%.
 - [x] Loop boundaries snap to bars; the ramp follows the scoring result
 
 ### F3 · Wait mode
-status: backlog
+status: doing
 priority: P2
 labels: practice, web
 created: 2026-11-28
@@ -781,6 +781,13 @@ Playback pauses at each chord change until the right chord is played.
 
 #### Done when
 - [ ] Works through a whole song with the JUNO (owner check)
+
+#### Verify
+```powershell
+npm --prefix web test   # practice/wait.test.ts (stops, resumes, already held, skip, loop) + useWait.test.tsx
+```
+Built 2026-11-28; checked on the tablet with a scripted keyboard (stops before Gm7 with "Your turn:
+play Gm7", goes through the chords it plays). (owner) A whole song with the JUNO, Wait on.
 
 ### F4 · Session review and MIDI export
 status: backlog

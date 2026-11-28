@@ -19,6 +19,7 @@ import { YouTubePlayer } from '../player/YouTubePlayer'
 import { LoopControls, type LoopUi } from '../components/LoopControls'
 import { barOfBeat, isCleanPass, loopBeats, loopOf, loopTimes, nextRampSpeed } from '../practice/loop'
 import { useLoop } from '../practice/useLoop'
+import { useWait } from '../practice/useWait'
 import { usePractice } from '../practice/usePractice'
 import { go } from '../router'
 
@@ -155,14 +156,27 @@ function SongView({ song }: { song: SongDetail }) {
   const scoreShown = useMemo(() => shownChords(a, settings, 'piano'), [a, settings])
   const scoreFull = useMemo(() => shownChords(a, { ...settings, simplify: false }, 'piano'), [a, settings])
   const actualSpeed = mode === 'video' && videoRate ? videoRate.rate : settings.speed
+  const [waitMode, setWaitMode] = useState(false)
   const practice = usePractice({
     enabled: scoring,
+    connect: waitMode,
     player,
     beats: a.beats,
     shown: scoreShown,
     full: scoreFull,
     rate: actualSpeed,
   })
+
+  // wait mode (story F3): stop at each chord change until the JUNO plays it
+  const waitingAt = useWait({
+    enabled: waitMode,
+    player,
+    beats: a.beats,
+    shown: scoreShown,
+    full: scoreFull,
+    held: practice.midi.held,
+  })
+  const pianoKey = shownKey(a, settings, 'piano')
 
   // A-B loop over bars, with the speed ramp after clean passes (story F2)
   const [loopUi, setLoopUi] = useState<LoopUi>({ state: 'off' })
@@ -281,6 +295,13 @@ function SongView({ song }: { song: SongDetail }) {
           }
           onScoring={(on) => setScoring(on)}
         >
+          <button
+            onClick={() => setWaitMode(!waitMode)}
+            aria-pressed={waitMode}
+            className={`rounded-lg border px-3 py-1.5 ${waitMode ? 'border-warm bg-warm/15 text-warm' : 'border-line text-muted'}`}
+          >
+            Wait
+          </button>
           <LoopControls
             loop={loopUi}
             ramp={ramp}
@@ -291,6 +312,18 @@ function SongView({ song }: { song: SongDetail }) {
           />
         </PracticeBar>
       </div>
+      {waitMode && (waitingAt !== null || practice.midi.keyboard?.state !== 'connected') && (
+        <p className="shrink-0 rounded-xl border border-warm/60 bg-warm/10 px-4 py-2 text-2xl text-warm" role="status" data-testid="waiting">
+          {practice.midi.keyboard?.state !== 'connected' ? (
+            'Wait mode: plug in the JUNO'
+          ) : (
+            <>
+              Your turn: play <b className="font-bold">{displayName(scoreShown[waitingAt!], pianoKey)}</b>
+              <span className="text-base text-muted"> (or Play to skip)</span>
+            </>
+          )}
+        </p>
+      )}
       <div className="min-h-0 flex-1">
         <ChordGrid
           bars={bars}

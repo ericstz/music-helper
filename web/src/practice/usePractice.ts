@@ -8,6 +8,8 @@ import { eventSongTime, gradeBeat, HeldTimeline, summarize, type Grade, type Pas
 
 interface Args {
   enabled: boolean
+  /** keep the keyboard connected even when scoring is off (wait mode needs the notes held) */
+  connect?: boolean
   player: RefObject<PlayerHandle | null>
   beats: number[]
   /** chord label per beat as shown (Transpose applied, Simplify if on; no capo: this is piano) */
@@ -33,7 +35,7 @@ interface Scored {
   grades: (Grade | null)[]
 }
 
-export function usePractice({ enabled, player, beats, shown, full, rate }: Args): Practice {
+export function usePractice({ enabled, connect = false, player, beats, shown, full, rate }: Args): Practice {
   const timeline = useRef(new HeldTimeline())
   const held = useRef<number[]>([])
   const lastBeat = useRef(-2) // -2: not started
@@ -46,7 +48,7 @@ export function usePractice({ enabled, player, beats, shown, full, rate }: Args)
   }, [beats, shown, full])
 
   const midi = useMidi({
-    enabled,
+    enabled: enabled || connect,
     onEvent: (event: MidiEvent, ageMs: number) => {
       held.current = event.held
       const p = player.current
