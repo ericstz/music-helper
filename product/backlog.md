@@ -641,10 +641,12 @@ status: backlog
 goal: The server reads the JUNO-DS88 over USB and the tablet shows live what is being played.
 
 ### E1 · MIDI input in the server
-status: doing
+status: done
 priority: P1
 labels: midi, server
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 The server opens the JUNO's USB MIDI port (winmm.dll via ctypes: no python-rtmidi wheel for Python 3.14), streams note on/off and sustain over /ws/midi, and reconnects when the keyboard is plugged in later.
@@ -653,8 +655,8 @@ The server opens the JUNO's USB MIDI port (winmm.dll via ctypes: no python-rtmid
 JUNO in GENERIC USB driver mode. Classic Windows MIDI ports are single-client: report "MIDI port busy" clearly. Plan section 3 (MIDI).
 
 #### Done when
-- [ ] Notes and sustain arrive on /ws/midi with timestamps; health shows the keyboard state
-- [ ] Unplugging and replugging recovers; a busy port is reported
+- [x] Notes and sustain arrive on /ws/midi with timestamps; health shows the keyboard state
+- [x] Unplugging and replugging recovers; a busy port is reported
 
 #### Verify
 ```powershell
@@ -695,6 +697,42 @@ The Play page (`#/play`) shows the median and p95 key-to-screen latency of the l
 Measured 2026-11-28 with a scripted keyboard on the PC (demo server, same code path): median
 16 ms, p95 45 ms over Wi-Fi (p95 was 109 ms before the 250 ms keep-alive ping).
 (owner) Play for a minute on the real JUNO and read the p95.
+2026-11-28, owner on the real JUNO over Wi-Fi: about 66 ms: not met. Same scripted test over the
+USB cable (adb reverse, https://localhost:8443): median 14 ms, p95 21 ms. Follow-up: E4.
+
+### E4 · Wired link to the tablet
+status: backlog
+priority: P2
+labels: midi, setup, network
+created: 2026-11-28
+
+#### Goal
+The tablet talks to the PC over the USB cable it is already plugged into, so key-to-screen latency stays under 50 ms (p95) while playing.
+
+#### Context
+Measured 2026-11-28 (E3): Wi-Fi p95 45 ms scripted, ~66 ms playing (owner); USB cable through
+`adb reverse tcp:8443 tcp:8443` + `https://localhost:8443`: median 14 ms, p95 21 ms. The mkcert
+certificate covers localhost and YouTube embeds work on it (a host name, not an IP). Catch: an
+origin is per host name, so localhost is a second installed app next to gill (song settings live on
+the PC, but per-device choices, instrument and video/audio, do not carry over).
+Alternative without adb: a USB-C hub with Ethernet + charging on the tablet keeps `gill` (same
+origin, nothing to change); decide with the owner before building.
+
+#### Task 1 · @backend · The monitor keeps the USB link up
+When adb is present and the tablet is attached (`adb devices`), run `adb reverse tcp:8443
+tcp:8443` and re-run it after a replug or an adb restart; show "Tablet: USB" or "Wi-Fi" in the
+monitor (from the client IP: 127.0.0.1 through adb). Never fail when adb or the tablet is absent.
+
+#### Task 2 · @frontend · Install and use the wired app
+Install the app from `https://localhost:8443` on the tablet; the Play page shows which link is in
+use. Document the daily use (plan section 5).
+
+#### Done when
+- [ ] Plugging the tablet in sets the USB link up with no command typed
+- [ ] Playing the real JUNO for a minute: key-to-screen p95 under 50 ms on the Play page
+
+#### Verify
+(owner) Play page over the cable: read the p95 after a minute of playing.
 
 ## F · Practice
 status: backlog
