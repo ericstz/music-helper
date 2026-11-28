@@ -1,0 +1,246 @@
+"""The tablet's API (stories C1 and C2). Fakes keep most tests offline and fast; one end-to-end
+test runs the real models on an uploaded synthetic song."""
+
+import json
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile as sf
+from fastapi.testclient import TestClient
+
+from music_helper_server.app import create_app
+from music_helper_server.config import Settings, get_settings
+from music_helper_server.pipeline.analysis import Analysis, KeyInfo
+from music_helper_server.sources.youtube import Download, YouTubeError
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "reference"))
+from test_songs import SONGS, render  # noqa: E402
+
+LINK = "Listen to this https://youtu.be/dQw4w9WgXcQ?si=x"
+
+
+def fake_analysis(duration: float) -> Analysis:
+    return Analysis(
+        duration=duration, tempo_bpm=96.0, beats_per_bar=4, beats=[1.0, 1.625, 2.25, 2.875],
+        downbeats=[0], chords=["C", "C", "G:7", "G:7"], chords_simple=["C", "C", "G", "G"],
+        segments=[], key=KeyInfo(tonic=0, mode="major", name="C major", spelling="sharp", confidence=0.9),
+    )  # fmt: skip
+
+
+class FakeAnalyzer:
+    def analyze(
+        self, wav: np.ndarray, timings: object = None, progress: Callable[[str], None] | None = None
+    ) -> Analysis:
+        if progress:
+            progress("chords")
+            progress("beats")
+        return fake_analysis(len(wav) / 22050)
+
+
+def write_song(path: Path, name: str = "v01_96") -> Path:
+    wav, _ = render(SONGS[name])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(path, wav, 22050)
+    return path
+
+
+class FakeDownloader:
+    def __init__(self, delay: float = 0.0, error: str | None = None) -> None:
+        self.calls = 0
+        self.delay = delay
+        self.error = error
+
+    def __call__(
+        self, url: str, cache: Path, progress: Callable[[float], None] | None = None
+    ) -> Download:
+        self.calls += 1
+        if self.error:
+            raise YouTubeError(self.error)
+        for f in (0.5, 1.0):
+            time.sleep(self.delay / 2)
+            if progress:
+                progress(f)
+        audio = write_song(cache / "dQw4w9WgXcQ.wav")
+        return Download(id="dQw4w9WgXcQ", title="Test Song", uploader="Tester", duration=18.0,
+                        thumbnail="https://i.ytimg.com/x.jpg", url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                        audio=audio, cached=False)  # fmt: skip
+
+
+def make_client(tmp_path: Path, downloader: FakeDownloader | None = None) -> TestClient:
+    app = create_app(
+        Settings(data_dir=tmp_path),
+        analyzer_factory=FakeAnalyzer,
+        downloader=downloader or FakeDownloader(),
+    )
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def wait_done(client: TestClient, job_id: str, timeout: float = 60) -> dict[str, object]:
+    end = time.time() + timeout
+    while time.time() < end:
+        job: dict[str, object] = client.get(f"/api/jobs/{job_id}").json()
+        if job["state"] in ("done", "error"):
+            return job
+        time.sleep(0.05)
+    raise AssertionError(f"job {job_id} not finished")
+
+
+# ----------------------------------------------------------------------------- C1
+
+
+def test_health(tmp_path: Path) -> None:
+    body = make_client(tmp_path).get("/api/health").json()
+    assert body["status"] == "ok" and body["pending_jobs"] == 0
+
+
+def test_youtube_link_job_then_library_then_existing_song(tmp_path: Path) -> None:
+    dl = FakeDownloader()
+    c = make_client(tmp_path, dl)
+    r = c.post("/api/songs", json={"url": LINK})
+    assert r.status_code == 202
+    job = wait_done(c, r.json()["job"]["id"])
+    assert (
+        job["state"] == "done"
+        and job["song_id"] == "yt-dQw4w9WgXcQ"
+        and job["title"] == "Test Song"
+    )
+
+    songs = c.get("/api/songs").json()
+    assert [s["id"] for s in songs] == ["yt-dQw4w9WgXcQ"]
+    assert songs[0]["key"] == "C major" and songs[0]["artist"] == "Tester"
+    detail = c.get("/api/songs/yt-dQw4w9WgXcQ").json()
+    assert detail["analysis"]["schema_version"] == 1 and detail["analysis"]["chords"][2] == "G:7"
+    assert detail["audio_url"] == "/api/songs/yt-dQw4w9WgXcQ/audio" and detail["transpose"] == 0
+
+    again = c.post("/api/songs", json={"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
+    assert again.status_code == 200 and again.json()["song"]["id"] == "yt-dQw4w9WgXcQ"
+    assert again.json()["job"] is None and dl.calls == 1
+
+
+def test_same_link_in_flight_shares_one_job(tmp_path: Path) -> None:
+    dl = FakeDownloader(delay=0.6)
+    c = make_client(tmp_path, dl)
+    a = c.post("/api/songs", json={"url": LINK}).json()["job"]["id"]
+    b = c.post("/api/songs", json={"url": "https://youtu.be/dQw4w9WgXcQ"}).json()["job"]["id"]
+    assert a == b
+    wait_done(c, a)
+    assert dl.calls == 1
+
+
+def test_text_without_link_is_rejected(tmp_path: Path) -> None:
+    r = make_client(tmp_path).post("/api/songs", json={"url": "no link here"})
+    assert r.status_code == 422
+
+
+def test_download_error_reaches_the_job(tmp_path: Path) -> None:
+    c = make_client(tmp_path, FakeDownloader(error="This video is private."))
+    job = wait_done(c, c.post("/api/songs", json={"url": LINK}).json()["job"]["id"])
+    assert job["state"] == "error" and job["error"] == "This video is private."
+    assert c.get("/api/songs").json() == []
+
+
+def test_upload_file(tmp_path: Path) -> None:
+    c = make_client(tmp_path)
+    src = write_song(tmp_path / "in" / "My Song.wav")
+    with src.open("rb") as f:
+        r = c.post("/api/songs/upload", files={"file": ("My Song.wav", f, "audio/wav")})
+    assert r.status_code == 202
+    job = wait_done(c, r.json()["job"]["id"])
+    song = c.get(f"/api/songs/{job['song_id']}").json()
+    assert (
+        song["source"] == "file"
+        and song["title"] == "My Song"
+        and song["source_ref"] == "My Song.wav"
+    )
+
+
+def test_progress_events_stream(tmp_path: Path) -> None:
+    c = make_client(tmp_path, FakeDownloader(delay=0.4))
+    job_id = c.post("/api/songs", json={"url": LINK}).json()["job"]["id"]
+    states = []
+    with c.stream("GET", f"/api/jobs/{job_id}/events") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        for line in r.iter_lines():
+            if line.startswith("data: "):
+                states.append(json.loads(line[6:])["state"])
+    # the stream sends the latest state every 0.2 s at most, so instant stages (the fake
+    # analyzer) may be merged; the end-to-end test sees the real stages
+    assert states[-1] == "done"
+    assert states.count("downloading") >= 2  # progress updates while downloading
+    assert c.get("/api/jobs/nope/events").status_code == 404
+
+
+# ----------------------------------------------------------------------------- C2
+
+
+@pytest.fixture
+def client_with_song(tmp_path: Path) -> tuple[TestClient, str]:
+    c = make_client(tmp_path)
+    job = wait_done(c, c.post("/api/songs", json={"url": LINK}).json()["job"]["id"])
+    return c, str(job["song_id"])
+
+
+def test_audio_supports_range_requests(client_with_song: tuple[TestClient, str]) -> None:
+    c, sid = client_with_song
+    full = c.get(f"/api/songs/{sid}/audio")
+    assert full.status_code == 200 and full.headers["content-type"] == "audio/wav"
+    part = c.get(f"/api/songs/{sid}/audio", headers={"Range": "bytes=100-199"})
+    assert part.status_code == 206
+    assert part.headers["content-range"] == f"bytes 100-199/{len(full.content)}"
+    assert part.content == full.content[100:200]
+
+
+def test_patch_settings(client_with_song: tuple[TestClient, str]) -> None:
+    c, sid = client_with_song
+    r = c.patch(f"/api/songs/{sid}", json={"transpose": -2, "capo": 3, "title": "Renamed"})
+    assert r.status_code == 200
+    d = c.get(f"/api/songs/{sid}").json()
+    assert (d["transpose"], d["capo"], d["title"]) == (-2, 3, "Renamed")
+    assert c.patch(f"/api/songs/{sid}", json={"transpose": 20}).status_code == 422
+    assert c.patch("/api/songs/nope", json={"capo": 1}).status_code == 404
+
+
+def test_delete_song_and_audio(client_with_song: tuple[TestClient, str], tmp_path: Path) -> None:
+    c, sid = client_with_song
+    audio = tmp_path / "youtube" / "dQw4w9WgXcQ.wav"
+    assert audio.exists()
+    assert c.delete(f"/api/songs/{sid}").status_code == 204
+    assert c.get(f"/api/songs/{sid}").status_code == 404
+    assert not audio.exists()
+    assert c.delete(f"/api/songs/{sid}").status_code == 404
+
+
+# ------------------------------------------------------------------ end to end
+
+S = get_settings()
+
+
+@pytest.mark.skipif(
+    not (S.btc_weights.exists() and S.beat_this_checkpoint.exists()),
+    reason="run scripts/fetch-models.ps1",
+)
+def test_end_to_end_upload_with_real_models(tmp_path: Path) -> None:
+    settings = Settings(data_dir=tmp_path, models_dir=S.models_dir)
+    c = TestClient(create_app(settings), base_url="http://127.0.0.1")
+    src = write_song(tmp_path / "in" / "c-g-am-f.wav", "v01_96")
+    with src.open("rb") as f:
+        job_id = c.post(
+            "/api/songs/upload", files={"file": ("c-g-am-f.wav", f, "audio/wav")}
+        ).json()["job"]["id"]
+    seen: list[str] = []
+    with c.stream("GET", f"/api/jobs/{job_id}/events") as r:
+        for line in r.iter_lines():
+            if line.startswith("data: "):
+                seen.append(json.loads(line[6:])["state"])
+    assert seen[-1] == "done", seen
+    assert "chords" in seen or "beats" in seen, seen  # real stages last long enough to be seen
+    song = c.get(f"/api/songs/f-{job_id}").json()
+    a = song["analysis"]
+    assert song["key"] == "C major" and a["beats_per_bar"] == 4
+    assert a["tempo_bpm"] == pytest.approx(96, abs=1)
+    assert {"C", "G", "A:min", "F"} <= set(a["chords_simple"])

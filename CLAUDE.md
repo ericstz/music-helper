@@ -42,6 +42,11 @@ uv run --directory server python -I ../reference/measure_btc.py [real-audio]    
 
 Results of finished audio stories: `docs/results-*.md`.
 
+API (C1/C2): endpoints listed in `server/src/music_helper_server/app.py`'s docstring; interactive
+docs at `http://127.0.0.1:8443/docs` while the server runs. Data (SQLite library, YouTube cache,
+uploads, analyses) lives in `%LOCALAPPDATA%\MusicHelper`. API tests inject fake analyzer/downloader
+factories (`create_app(settings, analyzer_factory=..., downloader=...)`).
+
 v2 web (created by story D1; update when it exists):
 
 ```powershell

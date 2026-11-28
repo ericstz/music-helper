@@ -435,37 +435,76 @@ uv run --directory server pytest -q
 ```
 
 ## C · API and storage
-status: backlog
+status: doing
 goal: The tablet can create analysis jobs, follow their progress and fetch songs and audio over the LAN.
 
 ### C1 · Jobs, progress events and song storage
-status: backlog
+status: done
 priority: P1
 labels: api, db
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 POST a link or file, follow progress over SSE, find the finished song in the library. Plan: section 3 (API sketch).
 
 #### Context
-SQLite + files under %LOCALAPPDATA%\MusicHelper. One job at a time (GPU). Reuses B6.
+- SQLite (stdlib sqlite3, one connection per call) + files under %LOCALAPPDATA%\MusicHelper. Song ids: `yt-<videoId>` for YouTube, random for uploads.
+- One job at a time (one GPU): a single worker thread with a queue; the Analyzer (B5) is loaded once, lazily. Jobs live in memory (a restart loses only in-flight jobs).
+- Reuses B6: sources/youtube.download_audio (cache by id), pipeline.chords.decode_audio, Analyzer.analyze(progress=...).
+
+#### Constraints
+- create_app(settings, ...) takes injectable analyzer/downloader factories so API tests run offline in seconds; one end-to-end test uses the real models.
+- Job states: queued, downloading (fraction), decoding, chords, beats, done, error (message for the user).
+
+#### Task 1 · @backend · Store, worker and endpoints
+status: done
+
+Implement store.py (SQLite schema + queries), jobs.py (queue, worker thread, states) and the endpoints POST /api/songs {url}, POST /api/songs/upload (multipart), GET /api/jobs/{id}, GET /api/jobs/{id}/events (SSE), GET /api/songs, GET /api/songs/{id}, with tests using fakes.
+
+#### Task 2 · @tester · End to end
+needs: 1
+status: done
+
+Upload a synthetic song through the API with the real models and follow the SSE stream to done; check the stored analysis.
 
 #### Done when
-- [ ] POST /api/songs, GET /api/jobs/{id}/events, GET /api/songs, GET /api/songs/{id} work with tests
-- [ ] An already analyzed video returns the existing song
+- [x] POST /api/songs, GET /api/jobs/{id}/events, GET /api/songs, GET /api/songs/{id} work with tests
+- [x] An already analyzed video returns the existing song
+
+#### Verify
+```powershell
+uv run --directory server pytest -q tests/test_api.py
+```
 
 ### C2 · Audio streaming and song edits
-status: backlog
+status: done
 priority: P1
 labels: api
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 The browser can seek in the audio (HTTP Range), and per-song settings (transpose, capo, title) are saved.
 
+#### Context
+Builds on C1's store. Starlette's FileResponse serves Range requests.
+
+#### Task 1 · @backend · Audio, PATCH and DELETE
+status: done
+
+GET /api/songs/{id}/audio (Range, correct content type), PATCH /api/songs/{id} {title?, transpose -11..11, capo 0..11}, DELETE /api/songs/{id} (row + audio), with tests.
+
 #### Done when
-- [ ] GET /api/songs/{id}/audio supports Range requests (tested)
-- [ ] PATCH and DELETE /api/songs/{id} work with tests
+- [x] GET /api/songs/{id}/audio supports Range requests (tested)
+- [x] PATCH and DELETE /api/songs/{id} work with tests
+
+#### Verify
+```powershell
+uv run --directory server pytest -q tests/test_api.py
+```
 
 ## D · Tablet web app
 status: backlog
