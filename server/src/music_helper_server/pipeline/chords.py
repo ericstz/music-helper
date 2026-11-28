@@ -73,13 +73,28 @@ def log_cqt(wav: FloatArray) -> FloatArray:
     return np.log(np.abs(feature) + 1e-6).T.astype(np.float32)
 
 
+def frame_times(n: int) -> npt.NDArray[np.float64]:
+    """Centre time (s) of each BTC frame.
+
+    Features come from 10 s chunks of 108 frames with a 2048-sample hop (92.9 ms), so frame j of
+    chunk c is at c * 10 + j * 2048 / 22050. BTC's own time unit (10 s / 108 = 92.6 ms) drifts up
+    to 31 ms per chunk; the grid uses these exact times.
+    """
+    idx = np.arange(n)
+    return (idx // TIMESTEP) * CHUNK_SECONDS + (idx % TIMESTEP) * (HOP / SAMPLE_RATE)
+
+
 @dataclass(frozen=True)
 class FrameChords:
-    """Chord class per BTC frame (FRAME_SECONDS apart) and the winning probability."""
+    """Chord class per BTC frame (times: frame_times) and the winning probability."""
 
     classes: IntArray
     confidence: FloatArray
     frame_seconds: float = FRAME_SECONDS
+
+    @property
+    def times(self) -> npt.NDArray[np.float64]:
+        return frame_times(len(self.classes))
 
 
 class ChordRecognizer:

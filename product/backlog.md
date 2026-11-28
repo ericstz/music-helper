@@ -310,10 +310,12 @@ uv run --directory server pytest -q tests/test_beats.py
 ```
 
 ### B5 · Beat grid, key, Simplify and the analysis JSON
-status: todo
+status: done
 priority: P1
 labels: audio, api
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 Port of the v0.1 grid logic, extended to the large vocabulary.
 
@@ -325,17 +327,20 @@ One versioned analysis document per song: chord per beat (full and simplified), 
 - Chord vocabulary from B2 (root, quality, intervals). Simplify maps every quality to maj or min (and N).
 
 #### Task 1 · @audio · Grid, key and simplify
+status: done
+
 Implement `pipeline/grid.py` (per-beat majority vote, same edge handling as v0.1), key estimation from chord tones, the simplify mapping, and a pydantic `Analysis` model with a schema version. Golden tests on the synthetic songs.
 
 #### Task 2 · @reviewer · Review
 needs: 1
+status: done
 
 Check parity with the v0.1 grid rules and the JSON contract (field names, units in seconds, version).
 
 #### Done when
-- [ ] Synthetic songs give the expected chord per beat, bars and key
-- [ ] Simplify turns every chord into maj/min/N
-- [ ] The Analysis JSON has a schema version and is documented in the module docstring
+- [x] Synthetic songs give the expected chord per beat, bars and key
+- [x] Simplify turns every chord into maj/min/N
+- [x] The Analysis JSON has a schema version and is documented in the module docstring
 
 #### Verify
 ```powershell
