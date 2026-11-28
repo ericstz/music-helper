@@ -23,10 +23,13 @@ from music_helper_server.monitor.core import (
     base_url,
     derive_state,
     fetch_status,
+    fresh_path,
     metrics_view,
     stop_server,
     tablet_view,
+    usb_text,
 )
+from music_helper_server.monitor.usb import UsbLink, ensure_reverse, find_adb
 
 # web/src/index.css tokens
 BG, SURFACE, SURFACE_2, LINE = "#0f1217", "#161a21", "#1e242e", "#2b3340"
@@ -40,6 +43,7 @@ STATE_TEXT: dict[State, str] = {
     "error": "Not answering",
 }  # fmt: skip
 POLL_S = 2.0
+USB_CHECK_S = 3.0
 FONT = "Segoe UI"
 
 
@@ -69,6 +73,9 @@ class Monitor:
         self._build()
         if self.prefs.autostart:
             self.root.after(300, self._autostart)
+        self.usb: UsbLink | None = None
+        self.port = settings.port
+        threading.Thread(target=self._usb_loop, daemon=True).start()
         self._tick()
 
     # ------------------------------------------------------------------ layout
@@ -115,7 +122,9 @@ class Monitor:
         self.tablet_title = tk.Label(tablet, font=(FONT, 14, "bold"), fg=INK, bg=SURFACE)
         self.tablet_title.grid(row=0, column=1, sticky="w", pady=(10, 0))
         self.tablet_detail = tk.Label(tablet, font=(FONT, 10), fg=MUTED, bg=SURFACE)
-        self.tablet_detail.grid(row=1, column=1, sticky="w", pady=(0, 10))
+        self.tablet_detail.grid(row=1, column=1, sticky="w")
+        self.usb_label = tk.Label(tablet, font=(FONT, 10), fg=MUTED, bg=SURFACE)
+        self.usb_label.grid(row=2, column=1, sticky="w", pady=(0, 10))
 
         grid = tk.Frame(r, bg=BG)
         grid.pack(fill="x", padx=20)
@@ -202,6 +211,16 @@ class Monitor:
 
     # ------------------------------------------------------------------- loop
 
+    def _usb_loop(self) -> None:
+        """Keeps `adb reverse` in place while the tablet is plugged in (story E4)."""
+        adb = find_adb(fresh_path())
+        while True:
+            link = ensure_reverse(self.port, adb)
+            for serial in link.added:
+                self.server.log.append(f"(USB link to the tablet set up: {serial})")
+            self.usb = link
+            time.sleep(USB_CHECK_S)
+
     def _poll(self) -> None:
         self.status = fetch_status(self.base)
         self.polling = False
@@ -257,6 +276,7 @@ class Monitor:
         self.tablet_dot.itemconfigure(self.tablet_dot_id, fill=ACCENT if t.connected else MUTED)
         self.tablet_title.configure(text=t.title, fg=ACCENT if t.connected else INK)
         self.tablet_detail.configure(text=t.detail)
+        self.usb_label.configure(text=usb_text(self.usb))
 
         for (label, value), (name, text) in zip(
             self.metric_values, metrics_view(self.status), strict=True

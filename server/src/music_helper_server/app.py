@@ -47,7 +47,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from music_helper_server import __version__
-from music_helper_server.activity import CONNECTED_S, Activity, is_local
+from music_helper_server.activity import CONNECTED_S, Activity, is_local, link_of
 from music_helper_server.config import Settings, get_settings
 from music_helper_server.gpu import DeviceInfo, device_info
 from music_helper_server.jobs import FINAL, AnalyzerLike, Downloader, JobManager
@@ -60,6 +60,9 @@ from music_helper_server.store import Song, Store
 # is then refused) and .webmanifest is unknown
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+# web app files whose names do not change between builds
+ALWAYS_CHECK = frozenset({"/", "/index.html", "/sw.js", "/manifest.webmanifest"})
 
 AUDIO_TYPES = {".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg", ".mp3": "audio/mpeg",
                ".wav": "audio/wav", ".flac": "audio/flac", ".ogg": "audio/ogg"}  # fmt: skip
@@ -86,6 +89,7 @@ class ClientInfo(BaseModel):
     agent: str  # "Chrome · Android"
     seen_s_ago: float
     connected: bool  # seen in the last 30 s: the app is open on that device
+    link: str  # usb (adb reverse over the cable, story E4) | wifi
     requests: int
 
 
@@ -270,10 +274,17 @@ def create_app(
     async def record_client(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if request.url.path != "/api/status":  # the monitor's own polling
+        path = request.url.path
+        if path != "/api/status":  # the monitor's own polling
             ip = request.client.host if request.client else "unknown"
             activity.record(ip, request.headers.get("user-agent", ""))
-        return await call_next(request)
+        response = await call_next(request)
+        # without these, browsers may reuse an old index.html / sw.js / manifest for hours
+        if path in ALWAYS_CHECK:
+            response.headers["Cache-Control"] = "no-cache"
+        elif path.startswith("/assets/"):  # hashed names: a new build has new names
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
     def job_or_404(job_id: str) -> Job:
         job = jobs.get(job_id)
@@ -325,6 +336,7 @@ def create_app(
                     agent=c.agent,
                     seen_s_ago=round(now - c.last_seen, 1),
                     connected=now - c.last_seen <= CONNECTED_S,
+                    link=link_of(c.ip),
                     requests=c.requests,
                 )
                 for c in activity.clients(now)
@@ -463,6 +475,18 @@ def create_app(
         """The installed app's Share target: hand what was shared to the web app's share page."""
         query = request.url.query
         return RedirectResponse(f"/#/share?{query}" if query else "/#/share", status_code=303)
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest(request: Request) -> Response:
+        """The web app's manifest; through the USB cable (localhost, story E4) the installed app
+        is named "Music Helper (USB)" so it is not confused with the Wi-Fi one."""
+        path = s.web_dist / "manifest.webmanifest"
+        if not path.is_file():
+            raise HTTPException(404, "web app not built")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if request.url.hostname in ("localhost", "127.0.0.1"):
+            data["name"] = data["short_name"] = f"{data['name']} (USB)"
+        return Response(json.dumps(data), media_type="application/manifest+json")
 
     # the web app (hash routing, so no SPA fallback is needed); mounted last so /api wins
     if (s.web_dist / "index.html").exists():

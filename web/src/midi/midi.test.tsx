@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Keyboard88 } from '../components/Keyboard88'
 import { chordSymbol, midiNoteName, noteName, type HeldChord } from '../music/chords'
 import { PlayView } from '../pages/PlayPage'
+import { linkOf } from './link'
 import { parseHash } from '../router'
 import { bestOffset, clockSample, latencyStats } from './latency'
 import { midiSocketUrl, type MidiState } from './useMidi'
@@ -68,7 +69,8 @@ describe('PlayView', () => {
     expect(screen.getByTestId('keyboard-status')).toHaveTextContent('JUNO-DS connected')
     expect(screen.getByTestId('held-chord')).toHaveTextContent('Am7/G')
     expect(screen.getByTestId('held-notes')).toHaveTextContent('G2 A3 C4 E4')
-    expect(screen.getByTestId('latency')).toHaveTextContent('median 14 ms · p95 23 ms (20 notes)')
+    expect(screen.getByTestId('latency')).toHaveTextContent('(Wi-Fi): median 14 ms · p95 23 ms (20 notes)')
+    expect(screen.queryByText(/Faster over the USB cable/)).toBeNull() // under 50 ms
   })
 
   it('says what is wrong', () => {
@@ -79,6 +81,19 @@ describe('PlayView', () => {
     rerender(<PlayView midi={{ ...base, held: [60, 61] }} />)
     expect(screen.getByTestId('held-chord')).toHaveTextContent('') // notes, but no chord
     expect(screen.getByTestId('held-notes')).toHaveTextContent('C4 Db4')
+  })
+})
+
+describe('USB or Wi-Fi', () => {
+  it('names the link and suggests the cable when Wi-Fi is slow', () => {
+    expect(linkOf('localhost')).toBe('usb')
+    expect(linkOf('gill')).toBe('wifi')
+    const slow = { ...base, latency: { count: 50, median: 30, p95: 66, max: 120 } }
+    const { rerender } = render(<PlayView midi={slow} link="wifi" />)
+    expect(screen.getByText(/Faster over the USB cable/)).toBeInTheDocument()
+    rerender(<PlayView midi={slow} link="usb" />)
+    expect(screen.getByTestId('latency')).toHaveTextContent('(USB cable)')
+    expect(screen.queryByText(/Faster over the USB cable/)).toBeNull()
   })
 })
 

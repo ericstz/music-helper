@@ -1,15 +1,16 @@
 import { Keyboard88 } from '../components/Keyboard88'
 import { chordSymbol, midiNoteName } from '../music/chords'
+import { linkOf } from '../midi/link'
 import { useMidi, type MidiState } from '../midi/useMidi'
 
 const TARGET_MS = 50 // story E3: key press to tablet display
 
 /** Free play: what you hold on the JUNO, named, big enough to read from the bench. */
 export function PlayPage() {
-  return <PlayView midi={useMidi()} />
+  return <PlayView midi={useMidi()} link={linkOf(window.location.hostname)} />
 }
 
-export function PlayView({ midi }: { midi: MidiState }) {
+export function PlayView({ midi, link = 'wifi' }: { midi: MidiState; link?: 'usb' | 'wifi' }) {
   const { connection, keyboard, held, chord, latency } = midi
   const status =
     connection !== 'open'
@@ -39,9 +40,14 @@ export function PlayView({ midi }: { midi: MidiState }) {
       <p className="text-sm text-muted" data-testid="latency">
         {latency ? (
           <>
-            Key → screen: median {Math.round(latency.median)} ms · p95{' '}
+            Key → screen ({link === 'usb' ? 'USB cable' : 'Wi-Fi'}): median {Math.round(latency.median)} ms · p95{' '}
             <span className={latency.p95 <= TARGET_MS ? 'text-accent' : 'text-warm'}>{Math.round(latency.p95)} ms</span>{' '}
             ({latency.count} notes)
+            {link === 'wifi' && latency.p95 > TARGET_MS && (
+              <span className="block text-warm">
+                Faster over the USB cable: plug the tablet into the PC and open https://localhost:8443
+              </span>
+            )}
           </>
         ) : (
           'Key → screen latency: play a few notes'

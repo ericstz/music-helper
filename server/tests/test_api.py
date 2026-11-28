@@ -264,13 +264,20 @@ def test_serves_the_web_app_when_built(tmp_path: Path) -> None:
     assert c.get("/api/health").json()["status"] == "ok"  # the API still wins over the mount
     # PWA files get the types browsers require
     (dist / "sw.js").write_text("self.addEventListener('fetch', () => {})", encoding="utf-8")
-    (dist / "manifest.webmanifest").write_text("{}", encoding="utf-8")
-    assert c.get("/sw.js").headers["content-type"].startswith("text/javascript")
-    assert (
-        c.get("/manifest.webmanifest")
-        .headers["content-type"]
-        .startswith("application/manifest+json")
+    (dist / "manifest.webmanifest").write_text(
+        '{"name": "Music Helper", "short_name": "Music Helper"}', encoding="utf-8"
     )
+    assert c.get("/sw.js").headers["content-type"].startswith("text/javascript")
+    r = c.get("/manifest.webmanifest")  # through the USB cable (localhost / 127.0.0.1)
+    assert r.headers["content-type"].startswith("application/manifest+json")
+    assert r.json()["name"] == "Music Helper (USB)"
+    assert r.headers["cache-control"] == "no-cache"
+    assert c.get("/").headers["cache-control"] == "no-cache"
+    (dist / "assets").mkdir()
+    (dist / "assets" / "index-abc123.js").write_text("", encoding="utf-8")
+    assert "immutable" in c.get("/assets/index-abc123.js").headers["cache-control"]
+    lan = TestClient(app, base_url="https://gill:8443")
+    assert lan.get("/manifest.webmanifest").json()["short_name"] == "Music Helper"
 
 
 def test_share_target_redirects_to_the_web_app(tmp_path: Path) -> None:

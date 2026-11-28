@@ -158,7 +158,9 @@ Model weights are downloaded by `scripts\fetch-models.ps1` into a gitignored fol
    `scripts\install-shortcut.ps1`): the PC monitor opens and starts the server; it shows whether
    the tablet is connected, GPU, analyses and library numbers, and the server log. Closing it
    stops the server.
-2. On the tablet, open the installed **Music Helper** PWA. It shows "PC offline" until the server answers.
+2. On the tablet, open **Music Helper (USB)** when the tablet is plugged into the PC (key-to-screen
+   p95 21 ms: the monitor keeps `adb reverse` up, story E4), or **Music Helper** over Wi-Fi.
+   Either opens the installed PWA. It shows "PC offline" until the server answers.
 3. Find a song in the YouTube app → Share → Music Helper.
 
 ## 6. Networking and HTTPS

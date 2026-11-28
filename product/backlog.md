@@ -701,7 +701,7 @@ Measured 2026-11-28 with a scripted keyboard on the PC (demo server, same code p
 USB cable (adb reverse, https://localhost:8443): median 14 ms, p95 21 ms. Follow-up: E4.
 
 ### E4 · Wired link to the tablet
-status: backlog
+status: doing
 priority: P2
 labels: midi, setup, network
 created: 2026-11-28
@@ -728,7 +728,7 @@ Install the app from `https://localhost:8443` on the tablet; the Play page shows
 use. Document the daily use (plan section 5).
 
 #### Done when
-- [ ] Plugging the tablet in sets the USB link up with no command typed
+- [x] Plugging the tablet in sets the USB link up with no command typed
 - [ ] Playing the real JUNO for a minute: key-to-screen p95 under 50 ms on the Play page
 
 #### Verify

@@ -54,6 +54,14 @@ def short_agent(user_agent: str) -> str:
     return f"{browser} · {system}" if system else browser
 
 
+MOBILE = ("Android", "iOS")
+
+
+def link_of(ip: str) -> str:
+    """'usb' for a device on 127.0.0.1 (adb reverse), else 'wifi' (the LAN)."""
+    return "usb" if is_local(ip) else "wifi"
+
+
 def is_local(ip: str) -> bool:
     return ip in ("127.0.0.1", "::1", "localhost", "testclient") or ip.startswith("127.")
 
@@ -61,27 +69,27 @@ def is_local(ip: str) -> bool:
 class Activity:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._clients: dict[str, Client] = {}
+        # by (ip, browser): over the USB cable the tablet and this PC's browser share 127.0.0.1
+        self._clients: dict[tuple[str, str], Client] = {}
         self._recent: deque[float] = deque()  # request times, last 60 s
 
     def record(self, ip: str, user_agent: str, now: float | None = None) -> None:
         now = time.time() if now is None else now
+        agent = short_agent(user_agent)
         with self._lock:
-            c = self._clients.get(ip)
+            c = self._clients.get((ip, agent))
             if c is None:
-                c = self._clients[ip] = Client(ip, short_agent(user_agent), now)
+                c = self._clients[(ip, agent)] = Client(ip, agent, now)
             c.last_seen = now
             c.requests += 1
-            if user_agent:
-                c.agent = short_agent(user_agent)
             self._recent.append(now)
             self._trim(now)
 
     def _trim(self, now: float) -> None:
         while self._recent and self._recent[0] < now - 60:
             self._recent.popleft()
-        for ip in [ip for ip, c in self._clients.items() if c.last_seen < now - FORGET_S]:
-            del self._clients[ip]
+        for key in [k for k, c in self._clients.items() if c.last_seen < now - FORGET_S]:
+            del self._clients[key]
 
     def requests_per_minute(self, now: float | None = None) -> int:
         now = time.time() if now is None else now
@@ -90,9 +98,14 @@ class Activity:
             return len(self._recent)
 
     def clients(self, now: float | None = None) -> list[Client]:
-        """LAN clients (not this PC), most recent first."""
+        """Other devices, most recent first: LAN clients, and a phone or tablet on 127.0.0.1, which
+        reaches the server over the USB cable (`adb reverse`, story E4), not this PC's browser."""
         now = time.time() if now is None else now
         with self._lock:
             self._trim(now)
-            seen = [Client(**vars(c)) for c in self._clients.values() if not is_local(c.ip)]
+            seen = [Client(**vars(c)) for c in self._clients.values() if not self._this_pc(c)]
         return sorted(seen, key=lambda c: -c.last_seen)
+
+    @staticmethod
+    def _this_pc(c: Client) -> bool:
+        return is_local(c.ip) and not c.agent.endswith(MOBILE)

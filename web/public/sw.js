@@ -6,7 +6,7 @@
 //   for minutes: give up early and open the cached app.
 // - /assets/*: hashed file names (a new build = new names), so the cache can answer first.
 // - Everything else (icons, manifest): network, cache as a fallback.
-const CACHE = 'mh-shell-v2'
+const CACHE = 'mh-shell-v3'
 const NAVIGATE_TIMEOUT_MS = 2500
 
 self.addEventListener('install', (event) => {
@@ -49,8 +49,9 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/') || url.pathname === '/share') return
 
   if (request.mode === 'navigate') {
-    // the app is one page with hash routes: every navigation is "/"
-    const network = fetch(request).then((r) => save('/', r))
+    // the app is one page with hash routes: "/" is the page to keep for offline starts; other
+    // navigations (opening /manifest.webmanifest, /docs...) must not replace it
+    const network = fetch(request).then((r) => (url.pathname === '/' ? save('/', r) : r))
     event.waitUntil(network.catch(() => undefined)) // a late answer still refreshes the cache
     event.respondWith(
       withTimeout(network, NAVIGATE_TIMEOUT_MS).catch(async () => (await caches.match('/')) ?? Response.error()),

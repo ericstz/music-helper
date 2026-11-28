@@ -51,7 +51,7 @@ def test_connected_means_seen_in_the_last_30_s() -> None:
     a = Activity()
     a.record("192.168.50.137", TABLET_UA, now=1000.0)
     a.record("127.0.0.1", "curl/8.0", now=1000.0)
-    assert [c.ip for c in a.clients(now=1010.0)] == ["192.168.50.137"]
+    assert [c.ip for c in a.clients(now=1010.0)] == ["192.168.50.137"]  # curl here is this PC
     assert a.requests_per_minute(now=1010.0) == 2
     assert a.requests_per_minute(now=1061.0) == 0
     assert a.clients(now=1029.0)[0].last_seen == 1000.0
@@ -78,3 +78,17 @@ def test_shutdown_only_from_this_pc(tmp_path: Path) -> None:
     pc = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50124))
     assert pc.post("/api/shutdown").status_code == 202
     assert stopped.wait(2)
+
+
+def test_tablet_over_usb_is_a_client(tmp_path: Path) -> None:
+    """adb reverse: the tablet arrives on 127.0.0.1; its Android browser tells it from this PC."""
+    app = create_app(Settings(data_dir=tmp_path), analyzer_factory=FakeAnalyzer,
+                     downloader=FakeDownloader())  # fmt: skip
+    usb = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50200))
+    usb.get("/api/health", headers={"user-agent": TABLET_UA})
+    pc = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50201))
+    pc.get("/api/health", headers={"user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/142.0"})
+    clients = pc.get("/api/status").json()["clients"]
+    assert [(c["ip"], c["agent"], c["link"]) for c in clients] == [
+        ("127.0.0.1", "Chrome · Android", "usb")
+    ]

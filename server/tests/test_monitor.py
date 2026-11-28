@@ -5,6 +5,7 @@ import struct
 import sys
 import time
 import zlib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -68,9 +69,11 @@ def test_tablet_line() -> None:
     t = tablet_view(STATUS)
     assert (t.connected, t.title, t.detail) == (
         True,
-        "Tablet connected",
+        "Tablet connected · Wi-Fi",
         "Chrome · Android · 192.168.50.137",
     )
+    usb = {**STATUS, "clients": [{**STATUS["clients"][0], "ip": "127.0.0.1", "link": "usb"}]}
+    assert tablet_view(usb).title == "Tablet connected · USB cable"
     idle = {
         **STATUS,
         "clients": [{**STATUS["clients"][0], "connected": False, "seen_s_ago": 185.0}],
@@ -79,7 +82,7 @@ def test_tablet_line() -> None:
     assert (t.connected, t.title, t.detail) == (
         False,
         "Tablet idle",
-        "last seen 3 min ago · 192.168.50.137",
+        "last seen 3 min ago · Wi-Fi",
     )
     assert tablet_view({**STATUS, "clients": []}).title == "No tablet yet"
     assert tablet_view(None).detail == "the server is not running"
@@ -279,3 +282,40 @@ def test_stop_kills_a_server_that_ignores_shutdown() -> None:
                          shutdown=lambda base: False)  # fmt: skip
     assert result == "killed" and not sp.alive()
     assert "(no clean stop: killing the server)" in sp.log
+
+
+NL = chr(10)
+# `adb devices` output: one authorized tablet, one device that has not allowed USB debugging
+DEVICES_OUTPUT = NL.join(
+    ["List of devices attached", "R52W70HLCCM\tdevice", "emulator-5554\tunauthorized", ""]
+)
+
+
+def test_usb_link_sets_up_adb_reverse_once() -> None:
+    from music_helper_server.monitor.core import usb_text
+    from music_helper_server.monitor.usb import ensure_reverse
+
+    rules: dict[str, list[str]] = {"R52W70HLCCM": []}
+    created: list[str] = []
+
+    def adb(cmd: Sequence[str]) -> str:
+        args = list(cmd[1:])
+        if args == ["devices"]:
+            return DEVICES_OUTPUT
+        serial = args[1]
+        if args[2:] == ["reverse", "--list"]:
+            return "".join(f"UsbFfs {r} {r}{NL}" for r in rules[serial])
+        if args[2:] == ["reverse", "tcp:8443", "tcp:8443"]:
+            rules[serial].append("tcp:8443")
+            created.append(serial)
+            return "8443" + NL
+        return ""
+
+    first = ensure_reverse(8443, "adb", adb)
+    assert (first.devices, first.linked, first.added) == (["R52W70HLCCM"],) * 3
+    second = ensure_reverse(8443, "adb", adb)  # already there: nothing re-created
+    assert (second.linked, second.added, created) == (["R52W70HLCCM"], [], ["R52W70HLCCM"])
+    assert "linked" in usb_text(second)
+    assert usb_text(ensure_reverse(8443, None, adb)).startswith("USB cable: adb not found")
+    nothing = ensure_reverse(8443, "adb", lambda cmd: "List of devices attached" + NL)
+    assert "not plugged in" in usb_text(nothing)

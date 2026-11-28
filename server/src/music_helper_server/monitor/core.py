@@ -17,7 +17,10 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from music_helper_server.monitor.usb import UsbLink
 
 State = Literal["stopped", "starting", "running", "stopping", "error"]
 NO_VALUE = "–"  # noqa: RUF001 (en dash: a metric while the server is down)
@@ -223,6 +226,23 @@ class Tablet:
     detail: str
 
 
+def _link(client: dict[str, Any]) -> str:
+    return "USB cable" if client.get("link") == "usb" else "Wi-Fi"
+
+
+def usb_text(link: UsbLink | None) -> str:
+    """The USB cable line (story E4)."""
+    if link is None:
+        return "USB cable: checking…"
+    if not link.adb:
+        return "USB cable: adb not found (Android SDK platform-tools)"
+    if not link.devices:
+        return "USB cable: tablet not plugged in (or USB debugging not allowed)"
+    if link.linked:
+        return "USB cable: linked: open https://localhost:8443 on the tablet"
+    return "USB cable: plugged in, link failed"
+
+
 def tablet_view(status: dict[str, Any] | None) -> Tablet:
     if status is None:
         return Tablet(False, "No tablet", "the server is not running")
@@ -231,11 +251,11 @@ def tablet_view(status: dict[str, Any] | None) -> Tablet:
     if live:
         c = live[0]
         more = f" (+{len(live) - 1} more)" if len(live) > 1 else ""
-        return Tablet(True, "Tablet connected", f"{c['agent']} · {c['ip']}{more}")
+        return Tablet(True, f"Tablet connected · {_link(c)}", f"{c['agent']} · {c['ip']}{more}")
     if clients:
         c = clients[0]
         return Tablet(
-            False, "Tablet idle", f"last seen {duration(c['seen_s_ago'])} ago · {c['ip']}"
+            False, "Tablet idle", f"last seen {duration(c['seen_s_ago'])} ago · {_link(c)}"
         )
     return Tablet(False, "No tablet yet", f"open {status.get('url', 'the app')} on the tablet")
 
