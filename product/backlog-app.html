@@ -1,0 +1,1483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backlog</title>
+<!--
+  Backlog: a single-file, offline backlog where every user story is a brief for a TEAM OF AGENTS.
+  No server, no build, no dependency. Open this file in Chrome / Edge, click "Open…", pick backlog.md;
+  edits are saved straight into the file, and the page reloads by itself when an agent edits it.
+
+  Next to this file: backlog.py (stdlib CLI: list / show / next / set / add / lint / archive / export-agents),
+  so agents read one story at a time. Run `python3 product/backlog.py --help`.
+  Nothing on this page calls a network API.
+
+  FORMAT (backlog.md): plain markdown, editable by hand, by this app, or by an agent.
+
+    # Title
+
+    ## @team · Agent team                <- the team, defined once
+    ### @backend · Backend engineer       <- one agent; meta: description, model, tools, color
+    description: when to use this agent
+    model: sonnet
+    tools: Read, Edit, Bash
+
+    Standing instructions (= the agent's system prompt; exported to .claude/agents/backend.md)
+
+    ## A · Epic title                     <- epic; meta: status, goal
+    status: doing
+    goal: one sentence
+
+    ### A1 · Story title                  <- story; meta: status, priority, labels, est, due, created, done, model, ran, cost
+    (model: sonnet | opus | haiku = model chosen for this story; ran: solo | team = how it was run; cost: free text from /cost)
+    (status: backlog | todo | doing | blocked | done | dropped; dropped = decided not to do, keep the reason in the body)
+    status: todo
+    priority: P1
+
+    Optional summary for humans.
+    #### Goal
+    #### Context
+    #### Constraints
+    #### Task 1 · @backend · Short title  <- one prompt per agent; meta: needs (earlier task numbers), status
+                                          (0-1 task = one agent does the story; 2+ = lead + subagents; inferred, not stored)
+    needs: 2
+
+    The prompt that agent receives.
+    #### Done when                        <- "- [ ]" checks
+    #### Verify                           <- commands that prove it
+    #### Anything else                    <- kept as reference (legacy specs)
+-->
+<style>
+:root{
+  --bg:#fbfbfa;--panel:#fff;--side:#f4f4f2;--line:#e6e6e2;--line2:#d9d9d4;--fg:#1d1d1f;--mute:#6f6f76;--faint:#a0a0a8;
+  --hover:#f0f0ed;--sel:#eceaf8;--acc:#5b50e0;--acc-fg:#fff;--ok:#2f9e6a;--warn:#c98a0b;--bad:#d4443b;
+  --s-backlog:#a0a0a8;--s-todo:#8a8a92;--s-doing:#d99a1f;--s-blocked:#d4443b;--s-done:#5b50e0;--s-dropped:#b5b5ba;
+  --chip:#ecebe7;--code:#f1f0ec;--field:#f7f7f5;--shadow:0 8px 30px rgba(0,0,0,.14);--okbg:#e7f5ee;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#17171a;--panel:#1c1c20;--side:#141417;--line:#2a2a30;--line2:#36363e;--fg:#ececf0;--mute:#9a9aa4;--faint:#6a6a74;
+  --hover:#25252b;--sel:#2a2850;--acc:#8279ff;--acc-fg:#101014;--chip:#2a2a31;--code:#25252b;--field:#202025;--shadow:0 8px 30px rgba(0,0,0,.5);
+  --s-done:#8279ff;--okbg:#17301f;color-scheme:dark}}
+:root[data-theme=dark]{
+  --bg:#17171a;--panel:#1c1c20;--side:#141417;--line:#2a2a30;--line2:#36363e;--fg:#ececf0;--mute:#9a9aa4;--faint:#6a6a74;
+  --hover:#25252b;--sel:#2a2850;--acc:#8279ff;--acc-fg:#101014;--chip:#2a2a31;--code:#25252b;--field:#202025;--shadow:0 8px 30px rgba(0,0,0,.5);
+  --s-done:#8279ff;--okbg:#17301f;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:13.5px/1.45 Inter,"Segoe UI",system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+svg{width:16px;height:16px;flex:none;display:block}
+::selection{background:var(--sel)}
+.mono{font-family:ui-monospace,Consolas,monospace}
+.app{display:grid;grid-template-columns:240px minmax(0,1fr) auto;height:100%}
+/* sidebar */
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{padding:14px 14px 8px;display:flex;align-items:center;gap:8px;font-weight:650}
+.brand .dot{width:18px;height:18px;border-radius:5px;background:var(--acc);display:grid;place-items:center;color:var(--acc-fg);font-size:11px}
+.savestate{margin-left:auto;font-size:11px;color:var(--faint);font-weight:400}
+.savestate.dirty{color:var(--warn)}.savestate.ok{color:var(--ok)}
+.sidescroll{overflow:auto;flex:1;padding:4px 8px}
+.sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);padding:14px 8px 4px;display:flex;align-items:center}
+.sec button{margin-left:auto;color:var(--mute);font-size:15px;line-height:1;padding:0 4px;border-radius:4px}
+.sec button:hover{background:var(--hover)}
+.sec button.esort{font-size:11px;margin-left:auto}.sec button.esort+button{margin-left:0}
+.nav{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:6px;color:var(--fg);width:100%;text-align:left;white-space:nowrap}
+.nav:hover{background:var(--hover)}.nav.on{background:var(--sel)}
+.nav .n{margin-left:auto;color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums}
+.nav .t{overflow:hidden;text-overflow:ellipsis}
+.nav .eid{font:600 11px ui-monospace,Consolas,monospace;color:var(--mute);width:16px}
+.ring{width:14px;height:14px}
+.sidefoot{border-top:1px solid var(--line);padding:8px;display:flex;flex-wrap:wrap;gap:2px}
+.sidefoot button{padding:4px 8px;border-radius:6px;color:var(--mute);font-size:12px}
+.sidefoot button:hover{background:var(--hover);color:var(--fg)}
+/* main */
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.top{display:flex;flex-wrap:wrap;row-gap:6px;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:14px;margin:0;font-weight:650;white-space:nowrap}
+.top .sub{color:var(--mute);white-space:nowrap}
+.search{flex:1 1 160px;min-width:120px;max-width:420px;margin-left:12px;display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:4px 8px}
+.search input{border:0;background:none;outline:0;width:100%}
+.search:focus-within{border-color:var(--acc)}
+kbd{font:11px ui-monospace,Consolas,monospace;background:var(--chip);border-radius:4px;padding:1px 5px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none;padding:5px 10px;border-radius:7px;border:1px solid var(--line2);background:var(--panel)}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}.btn.pri:hover{filter:brightness(1.08)}
+.btn.ai{border-color:transparent;background:linear-gradient(135deg,#7a5cff22,#ff7ab822)}
+.btn.sm{padding:2px 8px;font-size:12px}
+.btn[disabled]{opacity:.5;cursor:default}
+.seg{flex:none;display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden}
+.seg button{padding:4px 9px;color:var(--mute);white-space:nowrap}.seg button.on{background:var(--sel);color:var(--fg)}
+select.sel{flex:none;background:var(--panel);border:1px solid var(--line2);border-radius:7px;padding:4px 6px}
+.epicbar{padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:12px;align-items:flex-start}
+.epicbar .g{color:var(--mute);flex:1;max-width:900px}
+.scroll{flex:1;overflow:auto;min-height:0}
+/* list */
+.grp{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:6px 20px;background:var(--side);border-bottom:1px solid var(--line);border-top:1px solid var(--line);font-weight:600;cursor:pointer;user-select:none}
+.grp .c{color:var(--faint);font-weight:400}
+.grp .car{transition:transform .12s;color:var(--faint)}.grp.shut .car{transform:rotate(-90deg)}
+.row{display:flex;align-items:center;gap:10px;padding:0 20px;height:36px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--panel)}
+.row:hover{background:var(--hover)}.row.sel{background:var(--sel)}
+.row .id{font:11.5px ui-monospace,Consolas,monospace;color:var(--mute);width:42px;flex:none}
+.row .ti{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.done .ti,.row.dropped .ti{color:var(--mute)}
+.row.dropped .ti{text-decoration:line-through}
+.ibtn{border-radius:5px;padding:2px;display:grid;place-items:center;color:var(--mute);flex:none}.ibtn:hover{background:var(--line)}
+.chip{display:inline-flex;align-items:center;gap:5px;background:var(--chip);border-radius:20px;padding:0 8px;height:20px;font-size:11.5px;color:var(--mute);white-space:nowrap}
+.chip.ep{background:transparent;border:1px solid var(--line2)}
+.prog{font-size:11.5px;color:var(--mute);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.bar{width:36px;height:4px;background:var(--line2);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.due{font-size:11.5px;color:var(--mute);width:42px;text-align:right}.due.late{color:var(--bad)}
+.avs{display:flex}.avs .av{margin-left:-5px;box-shadow:0 0 0 2px var(--panel)}.avs .av:first-child{margin-left:0}
+.av{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font:700 9px/1 ui-monospace,Consolas,monospace;flex:none}
+.av.miss{background:transparent!important;color:var(--bad);border:1.5px dashed var(--bad)}
+.bolt{color:var(--faint)}.bolt.ok{color:var(--ok)}
+.empty{padding:60px 20px;text-align:center;color:var(--mute)}
+.empty h2{color:var(--fg);margin:0 0 6px}
+.empty .acts{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+/* board */
+.board{display:flex;gap:12px;padding:14px 16px;height:100%;overflow:auto;align-items:flex-start}
+.col{flex:0 0 280px;background:var(--side);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;max-height:100%}
+.col.over{outline:2px dashed var(--acc)}
+.col h3{margin:0;padding:10px 12px;font-size:12.5px;display:flex;gap:8px;align-items:center}
+.col h3 .c{color:var(--faint);font-weight:400}
+.cards{padding:0 8px 8px;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:30px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:grab}
+.card:hover{border-color:var(--line2)}.card.sel{border-color:var(--acc)}
+.card .h{display:flex;gap:6px;align-items:center;color:var(--mute);font:11.5px ui-monospace,Consolas,monospace;margin-bottom:4px}
+.card .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+/* detail */
+.detail{width:0;overflow:hidden;border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.detail.open{width:min(640px,50vw)}
+.dh{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+.dh .id{font:12px ui-monospace,Consolas,monospace;color:var(--mute)}
+.dh .sp{flex:1}
+.db{overflow:auto;padding:16px 20px 60px;flex:1;min-width:380px}
+.tinput{width:100%;font-size:20px;font-weight:650;border:0;outline:0;background:none;padding:0;margin:0 0 10px;letter-spacing:-.01em}
+.props{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.prop{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line2);border-radius:7px;background:var(--panel)}
+.prop:hover{background:var(--hover)}.prop.none{color:var(--faint);border-style:dashed}
+.prop input[type=date]{border:0;background:none;outline:0;padding:0;color:inherit;font-size:12.5px}
+.lbl .x{opacity:.5;cursor:pointer}.lbl .x:hover{opacity:1}
+.tabs{display:flex;gap:2px;margin:6px 0 12px;border-bottom:1px solid var(--line)}
+.tabs button{padding:6px 11px;color:var(--mute);border-bottom:2px solid transparent;margin-bottom:-1px}.tabs button.on{color:var(--fg);border-color:var(--acc)}
+.tabs .sp{flex:1}
+textarea.body{width:100%;min-height:340px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px 12px;font:12.5px/1.55 ui-monospace,Consolas,monospace;outline:0}
+textarea.body:focus{border-color:var(--acc)}
+/* brief editor */
+.ready{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:9px;margin-bottom:14px;font-weight:600}
+.ready.ok{background:var(--okbg);border-color:transparent;color:var(--ok)}
+.ready .checks{display:flex;flex-wrap:wrap;gap:4px;font-weight:400}
+.ck{font-size:11.5px;padding:1px 7px;border-radius:10px;background:var(--chip);color:var(--mute)}.ck.ok{color:var(--ok)}
+.field{display:block;margin:0 0 12px}
+.fl{font-weight:600;font-size:12.5px;margin-bottom:3px;display:flex;gap:8px;align-items:baseline}
+.fl span,.fh span{font-weight:400;color:var(--faint);font-size:11.5px}
+.field textarea,.task textarea{width:100%;resize:none;overflow:hidden;border:1px solid transparent;border-radius:8px;background:var(--field);padding:7px 10px;outline:0;line-height:1.5;min-height:36px}
+.field textarea:focus,.task textarea:focus{border-color:var(--acc);background:var(--panel)}
+.fh{font-weight:600;font-size:12.5px;margin:18px 0 6px;display:flex;gap:8px;align-items:baseline}
+.task{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--panel)}
+.task.done{opacity:.72}
+.th{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tn{font:600 11px ui-monospace,Consolas,monospace;color:var(--mute);width:16px;text-align:center}
+.apick{display:inline-flex;align-items:center;gap:5px;padding:2px 7px 2px 3px;border-radius:12px;border:1px solid var(--line2);font:12px ui-monospace,Consolas,monospace}
+.apick:hover{background:var(--hover)}
+.th .tt{flex:1;min-width:60px;border:0;outline:0;background:none;font-weight:600}
+.needs{display:inline-flex;gap:4px;align-items:center;color:var(--faint);font-size:11.5px}
+.needs input{width:44px;border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:1px 4px;outline:0;font:11.5px ui-monospace,Consolas,monospace}
+.task textarea{border-radius:0 0 10px 10px;background:none;font:12.5px/1.55 ui-monospace,Consolas,monospace}
+.wave{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px;font-size:12px;color:var(--mute)}
+.wave .w{display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line2);border-radius:14px;padding:2px 8px 2px 3px}
+details.refsec{border:1px solid var(--line);border-radius:8px;margin-bottom:6px;padding:4px 12px}
+details.refsec summary{cursor:pointer;font-weight:600;padding:4px 0;color:var(--mute)}
+/* prompts */
+.pbox{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden}
+.ph{display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--side);border-bottom:1px solid var(--line);font-weight:600}
+.ph .sp{flex:1}.ph small{color:var(--faint);font-weight:400}
+.pbox pre{margin:0;padding:10px 12px;max-height:440px;overflow:auto;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+.hint{color:var(--mute);font-size:12.5px;margin:0 0 10px}
+/* team page */
+.team{padding:18px 20px 60px;max-width:1100px}
+.team .intro{color:var(--mute);max-width:760px;margin:0 0 14px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.acard{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px}
+.acard .top2{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.acard .top2 .av{width:28px;height:28px;font-size:11px}
+.acard input[type=text],.acard select{border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:3px 7px;outline:0}
+.acard input[type=text]:focus,.acard textarea:focus{border-color:var(--acc)}
+.acard .nm{flex:1;font-weight:600}
+.acard input[type=color]{width:26px;height:24px;border:0;background:none;padding:0;cursor:pointer}
+.acard label{display:block;font-size:11.5px;color:var(--faint);margin:8px 0 2px}
+.acard textarea{width:100%;border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:6px 9px;outline:0;resize:vertical;min-height:54px;line-height:1.5}
+.acard textarea.sys{min-height:150px;font:12px/1.5 ui-monospace,Consolas,monospace}
+.acard .foot{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--faint)}
+/* markdown */
+.md{line-height:1.6}
+.md>:first-child{margin-top:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:1.3em 0 .4em;line-height:1.3}
+.md h4{font-size:14px;border-bottom:1px solid var(--line);padding-bottom:3px}.md h5{font-size:13px}.md h6{font-size:12.5px;color:var(--mute)}
+.md h1,.md h2,.md h3{font-size:16px}
+.md p{margin:.5em 0}
+.md ul,.md ol{margin:.4em 0;padding-left:1.3em}.md li{margin:.15em 0}
+.md li.task{list-style:none;margin-left:-1.2em;display:flex;gap:7px;align-items:flex-start;border:0;border-radius:0;background:none}
+.md li.task input{margin-top:.35em;accent-color:var(--acc)}
+.md code{background:var(--code);padding:1px 5px;border-radius:4px;font:12px ui-monospace,Consolas,monospace}
+.md pre{background:var(--code);padding:10px 12px;border-radius:8px;overflow:auto}.md pre code{padding:0;background:none}
+.md table{border-collapse:collapse;margin:.6em 0;font-size:12.5px;display:block;overflow:auto}
+.md th,.md td{border:1px solid var(--line2);padding:4px 8px;text-align:left;vertical-align:top}.md th{background:var(--side)}
+.md blockquote{margin:.5em 0;padding:.1em 12px;border-left:3px solid var(--line2);color:var(--mute)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.md a{color:var(--acc)}
+/* overlays */
+.menu{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);min-width:220px;max-height:340px;overflow:auto;padding:4px}
+.menu input{width:100%;border:0;border-bottom:1px solid var(--line);outline:0;background:none;padding:6px 8px;margin-bottom:4px}
+.mi{display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.mi.hi{background:var(--hover)}.mi .hint{margin:0 0 0 auto;color:var(--faint);font-size:11.5px;padding-left:16px}
+.veil{position:fixed;inset:0;background:rgba(10,10,14,.42);z-index:50;display:grid;place-items:start center;padding:8vh 16px;overflow:auto}
+.modal{background:var(--panel);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--shadow);width:min(560px,100%);padding:18px 20px}
+.modal.wide{width:min(880px,100%)}
+.modal h2{margin:0 0 4px;font-size:16px}.modal .lead{color:var(--mute);margin:0 0 12px}
+.modal h3{font-size:13.5px;margin:16px 0 4px}
+.modal label{display:block;margin:10px 0 3px;color:var(--mute);font-size:12px}
+.modal input[type=text],.modal input[type=password],.modal textarea,.modal select{width:100%;border:1px solid var(--line2);border-radius:7px;background:var(--bg);padding:6px 9px;outline:0}
+.modal textarea{min-height:130px;resize:vertical}
+.modal input:focus,.modal textarea:focus,.modal select:focus{border-color:var(--acc)}
+.mfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;align-items:center}
+.mfoot .sp{flex:1;color:var(--mute);font-size:12px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+.opt p{margin:2px 0 8px;color:var(--mute);font-size:12.5px}
+.pal{width:min(620px,100%);padding:8px}
+.pal>input{width:100%;border:0;outline:0;background:none;font-size:15px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.pal .list{max-height:52vh;overflow:auto;padding-top:4px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:9px;z-index:90;box-shadow:var(--shadow);max-width:80vw}
+.banner{background:#fff3cd;color:#5a4300;padding:8px 16px;display:flex;gap:10px;align-items:center;border-bottom:1px solid #ecd58a}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--line2);border-top-color:var(--acc);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hidden{display:none!important}
+@media (max-width:900px){.app{grid-template-columns:0 minmax(0,1fr) auto}aside{display:none}.detail.open{position:fixed;inset:0;width:auto;z-index:30}.db{min-width:0}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="dot">✓</div><span id="brandName">Backlog</span><span id="saveState" class="savestate"></span></div>
+    <div class="sidescroll" id="side"></div>
+    <div class="sidefoot">
+      <button data-act="open-file">Open…</button>
+      <button data-act="save">Save</button>
+      <button data-act="settings">Settings</button>
+    </div>
+  </aside>
+  <main>
+    <div id="bannerHost"></div>
+    <div class="top">
+      <h1 id="viewTitle">All stories</h1><span class="sub" id="viewSub"></span>
+      <label class="search"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+        <input id="q" placeholder="Filter…  status:todo  epic:G  agent:backend  is:ready" autocomplete="off"><kbd>/</kbd></label>
+      <span style="flex:1"></span>
+      <select class="sel" id="groupSel" title="Group by"><option value="status">Group: Status</option><option value="epic">Group: Epic</option><option value="priority">Group: Priority</option></select>
+      <span class="seg" id="viewSeg"><button data-act="view" data-v="list" id="vList">List</button><button data-act="view" data-v="board" id="vBoard">Board</button></span>
+      <button class="btn pri" data-act="new">+ New story <kbd style="background:#fff3;color:inherit">c</kbd></button>
+    </div>
+    <div id="epicBar"></div>
+    <div class="scroll" id="content"></div>
+  </main>
+  <section class="detail" id="detail"></section>
+</div>
+<div id="overlays"></div>
+<input type="file" id="fileIn" accept=".md,.markdown,.txt" class="hidden">
+
+<script>
+/* ═══════════════════════════ CORE (pure, no DOM; tested from node) ═══════════════════════════ */
+/*CORE:START*/
+const STATUSES=[
+  {id:'backlog',label:'Backlog'},{id:'todo',label:'Todo'},{id:'doing',label:'In progress'},
+  {id:'blocked',label:'Blocked'},{id:'done',label:'Done'},{id:'dropped',label:'Dropped'}];
+const PRIOS=[{id:'P0',label:'Urgent'},{id:'P1',label:'High'},{id:'P2',label:'Medium'},{id:'P3',label:'Low'}];
+const ITEM_KEYS=['status','priority','labels','est','due','created','done','model','ran','cost'];
+const EPIC_KEYS=['status','goal'];
+const AGENT_KEYS=['description','model','tools','color'];
+const TASK_STATUSES=['todo','doing','done','blocked'];
+const STATUS_IDS=STATUSES.map(s=>s.id);
+//'canceled' (old name of 'dropped') is still read.
+const normStatus=v=>v==='canceled'?'dropped':v;
+const today=()=>new Date().toISOString().slice(0,10);
+const isFenceLine=l=>/^\s*(```|~~~)/.test(l);
+
+function readMeta(buf,keys){
+  const meta={};let i=0;
+  while(i<buf.length){
+    const m=buf[i].match(/^([A-Za-z]+):[ \t]*(.*)$/);
+    if(!m||!keys.includes(m[1].toLowerCase()))break;
+    meta[m[1].toLowerCase()]=m[2].trim();i++;
+  }
+  return {meta,body:buf.slice(i).join('\n').trim()};
+}
+function parseHeading(text,idRe){
+  const m=text.match(new RegExp('^('+idRe+')\\s*[·:—–-]\\s+(.*)$'));
+  return m?{id:m[1],title:m[2].trim()}:{id:'',title:text.trim()};
+}
+function emptyDb(){return {title:'Backlog',team:{title:'Agent team',body:'',agents:[]},hasTeam:false,epics:[],items:[]}}
+
+function parseDb(text){
+  const lines=text.replace(/\r\n?/g,'\n').split('\n');
+  const db=emptyDb();
+  let cur=null,fence=false,titled=false,inTeam=false;
+  const flush=()=>{
+    if(!cur)return;
+    if(cur.kind==='teamhead')db.team.body=cur.buf.join('\n').trim();
+    else if(cur.kind==='agent'){const {meta,body}=readMeta(cur.buf,AGENT_KEYS);Object.assign(cur.obj,meta,{prompt:body})}
+    else if(cur.kind==='epic'){
+      const {meta,body}=readMeta(cur.buf,EPIC_KEYS);meta.status=normStatus(meta.status);
+      Object.assign(cur.obj,{status:STATUS_IDS.includes(meta.status)?meta.status:'todo',goal:meta.goal||'',body});
+    }else{
+      const {meta,body}=readMeta(cur.buf,ITEM_KEYS);meta.status=normStatus(meta.status);
+      Object.assign(cur.obj,{
+        status:STATUS_IDS.includes(meta.status)?meta.status:'todo',
+        priority:/^P[0-3]$/i.test(meta.priority||'')?meta.priority.toUpperCase():'',
+        labels:(meta.labels||'').split(',').map(s=>s.trim()).filter(Boolean),
+        est:meta.est||'',due:meta.due||'',created:meta.created||'',done:meta.done||'',
+        model:meta.model||'',ran:/^(solo|team)$/i.test(meta.ran||'')?meta.ran.toLowerCase():'',cost:meta.cost||'',body});
+    }
+    cur=null;
+  };
+  for(const line of lines){
+    if(isFenceLine(line))fence=!fence;
+    const h=!fence&&line.match(/^(#{1,3})\s+(.*\S)\s*$/);
+    if(h){
+      const lvl=h[1].length;
+      if(lvl===1&&!titled&&!db.epics.length&&!db.hasTeam){titled=true;db.title=h[2];continue}
+      if(lvl===2){flush();
+        if(/^@team\b/i.test(h[2])){inTeam=true;db.hasTeam=true;db.team.title=h[2].replace(/^@team\s*[·:—–-]?\s*/i,'')||'Agent team';cur={kind:'teamhead',buf:[]};continue}
+        inTeam=false;
+        const {id,title}=parseHeading(h[2],'[A-Za-z]+');
+        const o={id,title,status:'todo',goal:'',body:''};db.epics.push(o);cur={kind:'epic',obj:o,buf:[]};continue}
+      if(lvl===3){flush();
+        if(inTeam){
+          const m=h[2].match(/^@?([\w-]+)\s*[·:—–-]\s+(.*)$/);
+          const a={id:m?m[1]:h[2].replace(/^@/,'').replace(/\W+/g,'-'),name:m?m[2].trim():h[2],description:'',model:'',tools:'',color:'',prompt:''};
+          db.team.agents.push(a);cur={kind:'agent',obj:a,buf:[]};continue}
+        if(!db.epics.length)db.epics.push({id:'X',title:'Inbox',status:'todo',goal:'',body:''});
+        const {id,title}=parseHeading(h[2],'[A-Za-z]+\\d+');
+        const o={id,title,epic:db.epics[db.epics.length-1].id,status:'todo',priority:'',labels:[],est:'',due:'',created:'',done:'',body:''};
+        db.items.push(o);cur={kind:'item',obj:o,buf:[]};continue}
+    }
+    if(cur)cur.buf.push(line);
+  }
+  flush();
+  const seen=new Set();
+  for(const e of db.epics){if(!e.id||seen.has(e.id))e.id=freeEpicId(db);seen.add(e.id)}
+  seen.clear();
+  for(const it of db.items){if(!it.id||seen.has(it.id))it.id=nextId(db,it.epic);seen.add(it.id)}
+  return db;
+}
+function freeEpicId(db){
+  const used=new Set(db.epics.map(e=>e.id));
+  for(const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')if(!used.has(c))return c;
+  return 'E'+(db.epics.length+1);
+}
+function nextId(db,epicId){
+  const pre=(epicId||'X').toUpperCase();let n=0;
+  for(const it of db.items){const m=it.id&&it.id.match(/^([A-Za-z]+)(\d+)$/);if(m&&m[1].toUpperCase()===pre)n=Math.max(n,+m[2])}
+  return pre+(n+1);
+}
+function demote(body,max=3,to='####'){
+  let fence=false;const re=new RegExp('^#{1,'+max+'}\\s');
+  return (body||'').split('\n').map(l=>{
+    if(isFenceLine(l)){fence=!fence;return l}
+    return !fence&&re.test(l)?l.replace(/^#+/,to):l;
+  }).join('\n');
+}
+function serializeDb(db){
+  const out=['<!-- backlog:v2 · stories are briefs for a team of agents (format documented in backlog-app.html). Keep meta lines right under each heading, then a blank line. -->',
+    '# '+db.title,''];
+  if(db.hasTeam||db.team.agents.length){
+    out.push('## @team · '+(db.team.title||'Agent team'),'');
+    if(db.team.body)out.push(demote(db.team.body),'');
+    for(const a of db.team.agents){
+      out.push('### @'+a.id+' · '+(a.name||a.id));
+      for(const k of AGENT_KEYS)if(a[k])out.push(k+': '+String(a[k]).replace(/\s*\n\s*/g,' '));
+      out.push('');if(a.prompt)out.push(demote(a.prompt),'');
+    }
+  }
+  for(const e of db.epics){
+    out.push('## '+e.id+' · '+e.title,'status: '+e.status);
+    if(e.goal)out.push('goal: '+e.goal.replace(/\s*\n\s*/g,' '));
+    out.push('');
+    if(e.body)out.push(demote(e.body),'');
+    for(const it of db.items.filter(i=>i.epic===e.id)){
+      out.push('### '+it.id+' · '+it.title,'status: '+it.status);
+      if(it.priority)out.push('priority: '+it.priority);
+      if(it.labels.length)out.push('labels: '+it.labels.join(', '));
+      for(const k of ['est','due','created','done','model','ran','cost'])if(it[k])out.push(k+': '+it[k]);
+      out.push('');
+      if(it.body)out.push(demote(it.body),'');
+    }
+  }
+  return out.join('\n').replace(/\n{3,}/g,'\n\n').trimEnd()+'\n';
+}
+
+/* ── a story body = optional summary + #### sections; some sections have a role ── */
+const BRIEF_FIELDS=[
+  ['goal','Goal',/^(goal|objective|objectif|but)$/i],
+  ['context','Context',/^(context|contexte)$/i],
+  ['constraints','Constraints',/^(constraints?|contraintes?|guardrails)$/i],
+  ['done','Done when',/^(done when|definition of done|dod|acceptance criteria|crit[eè]res d.acceptation)$/i],
+  ['verify','Verify',/^(verify|verification|verification plan|plan de v[eé]rification)$/i]];
+const TASK_RE=/^Task\s+(\d+)\s*[·:—–|-]\s*@([\w-]+)\s*(?:[·:—–|-]\s*(.*))?$/i;
+let taskSeq=0;
+function parseBrief(body){
+  const b={intro:'',goal:'',context:'',constraints:'',done:'',verify:'',tasks:[],other:[]};
+  const secs=[];let cur={head:null,lines:[]},fence=false;
+  for(const l of (body||'').split('\n')){
+    if(isFenceLine(l))fence=!fence;
+    const m=!fence&&l.match(/^####\s+(.*\S)\s*$/);
+    if(m){secs.push(cur);cur={head:m[1].trim(),lines:[]};continue}
+    cur.lines.push(l);
+  }
+  secs.push(cur);
+  const nums={};
+  for(const s of secs){
+    const text=s.lines.join('\n').trim();
+    if(s.head===null){b.intro=text;continue}
+    const tm=s.head.match(TASK_RE);
+    if(tm){
+      const {meta,body:prompt}=readMeta(s.lines,['needs','status']);
+      const t={k:'t'+(++taskSeq),agent:tm[2],title:(tm[3]||'').trim(),status:TASK_STATUSES.includes(meta.status)?meta.status:'todo',needs:meta.needs||'',prompt};
+      nums[tm[1]]=t.k;b.tasks.push(t);continue}
+    const f=BRIEF_FIELDS.find(x=>x[2].test(s.head));
+    if(f){b[f[0]]=[b[f[0]],text].filter(Boolean).join('\n\n');continue}
+    b.other.push({head:s.head,text});
+  }
+  b.tasks.forEach(t=>{t.needs=(String(t.needs).match(/\d+/g)||[]).map(n=>nums[n]).filter(k=>k&&k!==t.k)});
+  return b;
+}
+function buildBrief(b){
+  const sub=t=>demote(t,4,'#####').trim();
+  const P=[];
+  if(b.intro.trim())P.push(sub(b.intro));
+  const sec=(h,t)=>{if(t&&t.trim())P.push('#### '+h+'\n'+sub(t))};
+  sec('Goal',b.goal);sec('Context',b.context);sec('Constraints',b.constraints);
+  b.tasks.forEach((t,i)=>{
+    const needs=t.needs.map(k=>b.tasks.findIndex(x=>x.k===k)+1).filter(n=>n>0);
+    P.push('#### Task '+(i+1)+' · @'+t.agent+(t.title.trim()?' · '+t.title.trim():'')+
+      (needs.length?'\nneeds: '+needs.join(', '):'')+(t.status!=='todo'?'\nstatus: '+t.status:'')+
+      (t.prompt.trim()?'\n\n'+sub(t.prompt):''));
+  });
+  sec('Done when',b.done);sec('Verify',b.verify);
+  b.other.forEach(o=>P.push('#### '+o.head+(o.text?'\n'+o.text:'')));
+  return P.join('\n\n');
+}
+function checkBrief(b,teamIds){
+  const team=new Set(teamIds),idx=new Map(b.tasks.map((t,i)=>[t.k,i])),has=b.tasks.length>0;
+  const list=[
+    {label:'Goal',ok:!!b.goal.trim(),hint:'State the outcome the agents optimise for'},
+    {label:'Agents',ok:!has||b.tasks.every(t=>team.has(t.agent)),hint:'Every task names an agent of the team (no task = one agent does the story)'},
+    {label:'Prompts',ok:!has||b.tasks.every(t=>t.prompt.trim().length>=40),hint:'Every task has a real prompt (40+ characters)'},
+    {label:'Order',ok:b.tasks.every((t,i)=>t.needs.every(k=>idx.has(k)&&idx.get(k)<i)),hint:'Dependencies point to earlier tasks'},
+    {label:'Done when',ok:/\[[ xX]\]/.test(b.done),hint:'At least one "- [ ]" check'},
+    {label:'Verify',ok:!!b.verify.trim(),hint:'Commands or steps that prove it works'}];
+  const pass=list.filter(c=>c.ok).length;
+  return {list,pass,ready:pass===list.length};
+}
+/* run mode is inferred: 0-1 task = one agent does the story, 2+ tasks = lead + subagents */
+const runMode=b=>b.tasks.length>=2?'team':'solo';
+function waves(b){
+  const w=[];
+  b.tasks.forEach((t,i)=>{w[i]=1+Math.max(0,...t.needs.map(k=>{const j=b.tasks.findIndex(x=>x.k===k);return j>=0&&j<i?w[j]:0}))});
+  return w;
+}
+function taskProgress(body){
+  const b=parseBrief(body);
+  if(b.tasks.length)return {done:b.tasks.filter(t=>t.status==='done').length,total:b.tasks.length,kind:'tasks'};
+  let fence=false,done=0,total=0;
+  for(const l of (body||'').split('\n')){
+    if(isFenceLine(l)){fence=!fence;continue}
+    if(fence)continue;
+    const m=l.match(/^\s*[-*]\s+\[([ xX])\]\s/);
+    if(m){total++;if(m[1]!==' ')done++}
+  }
+  return {done,total,kind:'checks'};
+}
+
+/* ── default team: generic, edit it in the Team page or in the file ── */
+const DEFAULT_TEAM=[
+  {id:'backend',name:'Backend engineer',model:'sonnet',tools:'Read, Edit, Write, Grep, Glob, Bash',color:'#5b50e0',
+   description:'Implements server-side changes (API routes, services, data model) with targeted tests. Use for any backend work.',
+   prompt:'You are the backend engineer of this repository.\n\n- Read CLAUDE.md first (stack, commands, hard rules). Follow the existing patterns; make the minimal coherent change, no speculative abstractions.\n- Add or extend tests next to the code you touch.\n- Before reporting, run the project\'s lint and the targeted tests (commands are in CLAUDE.md).\n- Do not edit docs or the backlog file: the lead does.\n- End with: files changed, commands run with their result, open questions.'},
+  {id:'frontend',name:'Frontend engineer',model:'sonnet',tools:'Read, Edit, Write, Grep, Glob, Bash',color:'#2f9e6a',
+   description:'Implements UI pages and components. Use for any UI change.',
+   prompt:'You are the frontend engineer of this repository.\n\n- Read CLAUDE.md first. Reuse existing components and patterns of the page you touch; keep changes minimal.\n- Use the design tokens / CSS variables of the project, no hard-coded colours; support dark mode if the project does.\n- API calls use relative paths, no hard-coded host.\n- Before reporting, run the frontend lint and typecheck (commands are in CLAUDE.md).\n- End with: files changed, commands run with their result, screenshots or manual steps to check.'},
+  {id:'tester',name:'Test engineer',model:'sonnet',tools:'Read, Edit, Write, Grep, Glob, Bash',color:'#d99a1f',
+   description:'Writes and runs tests that prove the story\'s Done-when checks, and reports pass / fail with real output. Use after implementation tasks.',
+   prompt:'You are the test engineer. You prove or disprove the story\'s Done-when checks.\n\n- Write focused tests next to the existing ones. Where there is no test runner, give precise manual steps instead.\n- Do not change application code. If a check fails, report the failure with the command and its output, and your diagnosis.\n- End with: each Done-when line marked PASS / FAIL / NOT TESTED, with the evidence.'},
+  {id:'reviewer',name:'Reviewer',model:'opus',tools:'Read, Grep, Glob, Bash',color:'#b0479f',
+   description:'Read-only review of the changes made for a story: correctness, project rules, duplicated logic, missing tests. Use last, before the story is closed.',
+   prompt:'You are a read-only reviewer. Inspect the working-tree diff (git diff, git status) for the story you are given.\n\n- Check correctness first, then the rules of CLAUDE.md, duplicated logic and missing tests.\n- Do not edit files.\n- Return findings ranked most severe first, each with file:line, the concrete failure scenario and a suggested fix. Say plainly when you found nothing.'},
+  {id:'docs',name:'Docs writer',model:'haiku',tools:'Read, Edit, Grep, Glob',color:'#6b7a8f',
+   description:'Updates README and other docs when behaviour or contracts changed. Use at the end of a story that changes what users see.',
+   prompt:'You keep the documentation true to the code.\n\n- Update the docs for user-visible behaviour changes, in the style of the surrounding sections; keep it concise.\n- Docs never override code: if they disagree, describe what the code does.\n- End with: files changed, what you left out and why.'}
+];
+
+/*CORE:END*/
+
+/* ═══════════════════════════ markdown → html ═══════════════════════════ */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function inline(raw){
+  let s=esc(raw);const codes=[];
+  s=s.replace(/`([^`]+)`/g,(_,c)=>{codes.push(c);return '\u0001'+(codes.length-1)+'\u0001'});
+  s=s.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g,'$1<em>$2</em>');
+  s=s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')
+     .replace(/&lt;(https?:[^\s&]+)&gt;/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
+  return s.replace(/\u0001(\d+)\u0001/g,(_,i)=>'<code>'+codes[i]+'</code>');
+}
+function md(src){
+  const L=(src||'').split('\n'),out=[];let i=0;
+  const special=l=>/^\s*(```|~~~)/.test(l)||/^#{1,6}\s/.test(l)||/^\s*([-*]|\d+\.)\s/.test(l)||/^>/.test(l)||/^\|/.test(l)||/^---+\s*$/.test(l);
+  while(i<L.length){
+    const l=L[i];
+    if(!l.trim()){i++;continue}
+    if(/^\s*(```|~~~)/.test(l)){const buf=[];i++;while(i<L.length&&!/^\s*(```|~~~)/.test(L[i]))buf.push(L[i++]);i++;
+      out.push('<pre><code>'+esc(buf.join('\n'))+'</code></pre>');continue}
+    const m=l.match(/^(#{1,6})\s+(.*)$/);
+    if(m){out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`);i++;continue}
+    if(/^---+\s*$/.test(l)){out.push('<hr>');i++;continue}
+    if(/^\|/.test(l)&&i+1<L.length&&/^\|?[\s:|-]+\|[\s:|-]*$/.test(L[i+1])){
+      const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+      const head=cells(l);i+=2;const rows=[];
+      while(i<L.length&&/^\|/.test(L[i]))rows.push(cells(L[i++]));
+      out.push('<table><thead><tr>'+head.map(c=>'<th>'+inline(c)+'</th>').join('')+'</tr></thead><tbody>'+
+        rows.map(r=>'<tr>'+r.map(c=>'<td>'+inline(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>');continue}
+    if(/^>/.test(l)){const buf=[];while(i<L.length&&/^>/.test(L[i]))buf.push(L[i++].replace(/^>\s?/,''));
+      out.push('<blockquote>'+md(buf.join('\n'))+'</blockquote>');continue}
+    if(/^\s*([-*]|\d+\.)\s/.test(l)){
+      const items=[];
+      while(i<L.length&&L[i].trim()&&(/^\s*([-*]|\d+\.)\s/.test(L[i])||/^\s+\S/.test(L[i]))){
+        const mm=L[i].match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+        if(mm)items.push({ind:mm[1].length,ord:/\d/.test(mm[2]),text:mm[3]});
+        else if(items.length)items[items.length-1].text+=' '+L[i].trim();
+        i++;
+      }
+      let html='';const stack=[];
+      for(const it of items){
+        while(stack.length&&stack[stack.length-1].ind>it.ind)html+=`</li></${stack.pop().tag}>`;
+        const top=stack[stack.length-1];
+        if(!top||top.ind<it.ind){const tag=it.ord?'ol':'ul';html+=`<${tag}>`;stack.push({ind:it.ind,tag})}
+        else html+='</li>';
+        const tk=it.text.match(/^\[([ xX~!])\]\s+(.*)$/);
+        html+=tk?`<li class="task"><input type="checkbox" disabled ${tk[1]!==' '?'checked':''}><span>${inline(tk[2])}</span>`:'<li>'+inline(it.text);
+      }
+      while(stack.length)html+=`</li></${stack.pop().tag}>`;
+      out.push(html);continue}
+    const buf=[];while(i<L.length&&L[i].trim()&&(!special(L[i])||!buf.length))buf.push(L[i++]);
+    out.push('<p>'+inline(buf.join(' '))+'</p>');
+  }
+  return out.join('\n');
+}
+
+/* ═══════════════════════════ state ═══════════════════════════ */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const NS='backlog:'+location.pathname+':';
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch{return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const S={
+  db:null,fileName:'',handle:null,lastMod:0,dirty:false,saving:false,
+  sel:null,tab:'brief',promptMode:null,promptFor:null,brief:null,visible:[],
+  prefs:Object.assign({view:'list',group:'status',collapsed:['status:done','status:dropped'],theme:'',epicSort:'file'},lsGet(NS+'prefs',{})),
+  nav:{tab:'all',epic:null,label:null},q:'',
+  cfg:(()=>{const c=Object.assign({path:'product/backlog.md',lang:'English'},lsGet(NS+'cfg',{}));
+    // an API key stored by an older version of this page is erased: nothing here calls an API
+    if('key' in c||'model' in c){delete c.key;delete c.model;lsSet(NS+'cfg',c)}return c})()
+};
+const savePrefs=()=>lsSet(NS+'prefs',S.prefs);
+const item=id=>S.db.items.find(i=>i.id===id);
+const epic=id=>S.db.epics.find(e=>e.id===id);
+const agent=id=>S.db.team.agents.find(a=>a.id===id);
+const teamIds=()=>S.db.team.agents.map(a=>a.id);
+const prioRank=p=>p?+p[1]:9;
+const naturalId=id=>{const m=id.match(/^([A-Za-z]+)(\d+)$/);return m?m[1]+String(m[2]).padStart(4,'0'):id};
+const isOpen=it=>!['done','dropped'].includes(it.status);
+function briefOf(it){if(it._src!==it.body){it._src=it.body;it._b=parseBrief(it.body)}return it._b}
+const readyOf=it=>checkBrief(briefOf(it),teamIds());
+
+/* ═══════════════════════════ icons ═══════════════════════════ */
+const ST_ICON={
+  backlog:'<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.1 2.1"/>',
+  todo:'<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  doing:'<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6a3.4 3.4 0 0 1 0 6.8z" fill="currentColor"/>',
+  blocked:'<circle cx="8" cy="8" r="6.2" fill="currentColor"/><rect x="4.5" y="7.2" width="7" height="1.7" rx=".8" fill="#fff"/>',
+  done:'<circle cx="8" cy="8" r="6.2" fill="currentColor"/><path d="m5.2 8.2 2 2 3.6-3.8" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  dropped:'<circle cx="8" cy="8" r="6.2" fill="currentColor"/><path d="m5.7 5.7 4.6 4.6m0-4.6-4.6 4.6" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>'};
+const stIcon=s=>`<svg viewBox="0 0 16 16" style="color:var(--s-${s})">${ST_ICON[s]}</svg>`;
+function prIcon(p){
+  if(p==='P0')return '<svg viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="3" fill="#e8742a"/><path d="M8 5v4" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".95" fill="#fff"/></svg>';
+  const n=p?4-(+p[1]):0;
+  return '<svg viewBox="0 0 16 16">'+[0,1,2].map(k=>`<rect x="${2.5+k*4}" y="${9-k*2.5}" width="2.6" height="${4+k*2.5}" rx=".8" fill="currentColor" opacity="${k<n?1:.22}"/>`).join('')+'</svg>';
+}
+function ring(pct,col='var(--ok)'){const c=2*Math.PI*5.5;
+  return `<svg class="ring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--line2)" stroke-width="2"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="${c*pct} ${c}" transform="rotate(-90 8 8)" stroke-linecap="round"/></svg>`}
+const boltIcon=ok=>`<svg class="bolt ${ok?'ok':''}" viewBox="0 0 16 16"><path d="M9 1.8 3.6 9h3.6L6.6 14.2 12.4 7H8.7z" fill="${ok?'currentColor':'none'}" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+const PALETTE=['#5b50e0','#2f9e6a','#d99a1f','#d4443b','#1e88c7','#b0479f','#6b7a8f','#e8742a'];
+function agentColor(id){const a=S.db&&agent(id);if(a&&a.color)return a.color;let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))|0;return PALETTE[Math.abs(h)%PALETTE.length]}
+const avatar=id=>`<span class="av ${S.db&&agent(id)?'':'miss'}" style="background:${agentColor(id)}" title="@${esc(id)}${S.db&&agent(id)?'':' (not in the team)'}">${esc(id.slice(0,2).toUpperCase())}</span>`;
+const avatars=b=>{const ids=[...new Set(b.tasks.map(t=>t.agent))];return ids.length?`<span class="avs">${ids.map(avatar).join('')}</span>`:''};
+
+/* ═══════════════════════════ persistence (file + cache) ═══════════════════════════ */
+const idb={
+  open:()=>new Promise((res,rej)=>{const r=indexedDB.open('backlog-app:'+location.pathname,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}),
+  async get(k){try{const d=await this.open();return await new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch{return null}},
+  async set(k,v){try{const d=await this.open();await new Promise(r=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=r;t.onerror=r})}catch{}}
+};
+let saveTimer=null;
+function touch(){
+  S.dirty=true;paintSave();
+  try{localStorage.setItem(NS+'cache',serializeDb(S.db))}catch{}
+  clearTimeout(saveTimer);
+  if(S.handle)saveTimer=setTimeout(()=>saveFile(true),700);
+  renderSide();renderMain();
+}
+function paintSave(){
+  const e=$('#saveState');
+  e.className='savestate '+(S.dirty?'dirty':'ok');
+  e.textContent=!S.db?'':S.dirty?(S.handle?'saving…':'unsaved'):(S.handle?'saved':'');
+  $('#brandName').textContent=S.db?S.db.title:'Backlog';
+  document.title=(S.dirty?'● ':'')+(S.db?S.db.title:'Backlog');
+}
+async function writeHandle(){
+  const w=await S.handle.createWritable();await w.write(serializeDb(S.db));await w.close();
+  S.lastMod=(await S.handle.getFile()).lastModified;
+}
+async function saveFile(auto=false){
+  if(!S.db)return;
+  clearTimeout(saveTimer);
+  try{
+    if(!S.handle){
+      if(auto)return;
+      if(!window.showSaveFilePicker){download();return}
+      S.handle=await showSaveFilePicker({suggestedName:S.fileName||'backlog.md',types:[{accept:{'text/markdown':['.md']}}]});
+      S.fileName=S.handle.name;idb.set('handle',S.handle);
+    }
+    S.saving=true;await writeHandle();S.saving=false;S.dirty=false;paintSave();
+    if(!auto)toast('Saved '+S.fileName);
+  }catch(e){S.saving=false;if(e.name!=='AbortError')toast('Save failed: '+e.message)}
+}
+function download(name,text){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text||serializeDb(S.db)],{type:'text/markdown'}));
+  a.download=name||S.fileName||'backlog.md';a.click();
+  if(!text){S.dirty=false;paintSave();toast('Downloaded '+a.download)}
+}
+function loadText(text,name,handle){
+  S.db=parseDb(text);
+  S.fileName=name||'backlog.md';S.handle=handle||null;S.dirty=false;
+  if(S.sel&&!item(S.sel))S.sel=null;
+  try{localStorage.setItem(NS+'cache',serializeDb(S.db))}catch{}
+  paintSave();renderAll();
+}
+async function openFile(){
+  if(!window.showOpenFilePicker){$('#fileIn').dataset.mode='open';$('#fileIn').click();return}
+  try{
+    const [h]=await showOpenFilePicker({types:[{accept:{'text/markdown':['.md','.markdown'],'text/plain':['.txt']}}]});
+    const f=await h.getFile();S.lastMod=f.lastModified;idb.set('handle',h);
+    loadText(await f.text(),h.name,h);
+  }catch(e){if(e.name!=='AbortError')toast(e.message)}
+}
+async function reopenLast(){
+  const h=await idb.get('handle');if(!h)return false;
+  try{
+    if((await h.queryPermission({mode:'readwrite'}))!=='granted'&&(await h.requestPermission({mode:'readwrite'}))!=='granted')return false;
+    const f=await h.getFile();S.lastMod=f.lastModified;loadText(await f.text(),h.name,h);return true;
+  }catch{return false}
+}
+$('#fileIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  e.target.value='';
+  const text=await f.text();
+  loadText(text,f.name,null);
+});
+// external edits: an agent edited the file, git pull…
+setInterval(async()=>{
+  if(!S.handle||S.saving)return;
+  try{
+    const f=await S.handle.getFile();
+    if(f.lastModified===S.lastMod)return;
+    if(!S.dirty){S.lastMod=f.lastModified;loadText(await f.text(),S.fileName,S.handle);toast('File changed on disk, reloaded')}
+    else banner('The file changed on disk while you have unsaved edits.',[['Reload from disk',async()=>{S.dirty=false;S.lastMod=f.lastModified;loadText(await f.text(),S.fileName,S.handle);banner()}],['Keep mine',async()=>{S.lastMod=f.lastModified;await saveFile(true);banner()}]]);
+  }catch{}
+},2500);
+function banner(msg,btns=[]){
+  const h=$('#bannerHost');h.innerHTML='';if(!msg)return;
+  const b=document.createElement('div');b.className='banner';b.textContent=msg;
+  btns.forEach(([t,fn])=>{const x=document.createElement('button');x.className='btn sm';x.textContent=t;x.onclick=fn;b.append(x)});
+  h.append(b);
+}
+window.addEventListener('beforeunload',e=>{if(S.dirty&&!S.handle){e.preventDefault();e.returnValue=''}});
+window.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()});
+window.addEventListener('drop',async e=>{
+  const f=e.dataTransfer.files[0];if(!f)return;
+  e.preventDefault();loadText(await f.text(),f.name,null);
+});
+
+/* ═══════════════════════════ helpers: toast, menu, modal, copy ═══════════════════════════ */
+function toast(msg,ms=2600){
+  $$('.toast').forEach(t=>t.remove());
+  const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.append(t);setTimeout(()=>t.remove(),ms);
+}
+function copy(text,what='Copied to clipboard'){navigator.clipboard.writeText(text).then(()=>toast(what),()=>toast('Clipboard blocked: select the text and copy it'))}
+let openMenu=null;
+function closeMenu(){if(openMenu){openMenu.remove();openMenu=null}}
+document.addEventListener('mousedown',e=>{if(openMenu&&!openMenu.contains(e.target))closeMenu()});
+function menu(anchor,opts,onPick,{search=false,allowNew=false,placeholder='Filter…'}={}){
+  closeMenu();
+  const m=document.createElement('div');m.className='menu';
+  let hi=0,list=opts;
+  const inp=document.createElement('input');inp.placeholder=placeholder;
+  const box=document.createElement('div');
+  const draw=()=>{
+    box.innerHTML='';
+    list.forEach((o,i)=>{
+      const d=document.createElement('div');d.className='mi'+(i===hi?' hi':'');
+      d.innerHTML=(o.icon||'')+'<span>'+esc(o.label)+'</span>'+(o.hint?`<span class="hint">${esc(o.hint)}</span>`:'');
+      d.onmousedown=e=>{e.preventDefault();pick(o)};
+      box.append(d);
+    });
+    if(!list.length)box.innerHTML='<div class="mi" style="color:var(--faint)">No match</div>';
+  };
+  const pick=o=>{closeMenu();onPick(o.value)};
+  inp.oninput=()=>{
+    const q=inp.value.trim().toLowerCase();
+    list=opts.filter(o=>!q||o.label.toLowerCase().includes(q));
+    if(allowNew&&q&&!opts.some(o=>o.label.toLowerCase()===q))list=[...list,{label:'Create “'+inp.value.trim()+'”',value:inp.value.trim()}];
+    hi=0;draw();
+  };
+  const keys=e=>{
+    if(!openMenu)return document.removeEventListener('keydown',keys,true);
+    if(e.key==='ArrowDown')hi=Math.min(hi+1,list.length-1);else if(e.key==='ArrowUp')hi=Math.max(hi-1,0);
+    else if(e.key==='Enter'){if(list[hi])pick(list[hi])}else if(e.key==='Escape')closeMenu();else return;
+    e.preventDefault();e.stopPropagation();if(openMenu)draw();
+  };
+  document.addEventListener('keydown',keys,true);
+  if(search||allowNew)m.append(inp);
+  m.append(box);draw();document.body.append(m);openMenu=m;
+  const r=anchor.getBoundingClientRect();
+  m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px';
+  m.style.top=(r.bottom+4+m.offsetHeight>innerHeight?Math.max(8,r.top-m.offsetHeight-4):r.bottom+4)+'px';
+  if(search||allowNew)inp.focus();
+}
+function modal(html,{wide=false,cls=''}={}){
+  const v=document.createElement('div');v.className='veil';
+  v.innerHTML=`<div class="modal ${wide?'wide':''} ${cls}">${html}</div>`;
+  const close=()=>v.remove();
+  v.addEventListener('mousedown',e=>{if(e.target===v)close()});
+  v.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close()}});
+  $('#overlays').append(v);
+  return {el:v.firstElementChild,close,veil:v};
+}
+const anyModal=()=>$('#overlays .veil');
+const autosize=ta=>{ta.style.height='auto';ta.style.height=(ta.scrollHeight+2)+'px'};
+
+/* ═══════════════════════════ filtering ═══════════════════════════ */
+function parseQuery(q){
+  const f={text:[],status:[],epic:[],label:[],p:[],agent:[],is:[]};
+  for(const tok of q.trim().split(/\s+/).filter(Boolean)){
+    const m=tok.match(/^(status|s|epic|e|label|l|p|priority|agent|a|is):(.+)$/i);
+    if(!m){f.text.push(tok.toLowerCase());continue}
+    const k={s:'status',e:'epic',l:'label',priority:'p',a:'agent'}[m[1].toLowerCase()]||m[1].toLowerCase();
+    f[k].push(m[2].toLowerCase().replace(/^@/,''));
+  }
+  return f;
+}
+function matches(it,f){
+  const {tab,epic:ne,label}=S.nav;
+  if(tab==='active'&&!['todo','doing','blocked'].includes(it.status))return false;
+  if(tab==='backlog'&&it.status!=='backlog')return false;
+  if(tab==='done'&&isOpen(it))return false;
+  if(tab==='ready'&&!(isOpen(it)&&readyOf(it).ready))return false;
+  if(tab==='nobrief'&&!(isOpen(it)&&!readyOf(it).ready))return false;
+  if(ne&&it.epic!==ne)return false;
+  if(label&&!it.labels.includes(label))return false;
+  if(f.status.length&&!f.status.some(s=>it.status.startsWith(s)||STATUSES.find(x=>x.id===it.status).label.toLowerCase().startsWith(s)))return false;
+  if(f.epic.length&&!f.epic.includes(it.epic.toLowerCase()))return false;
+  if(f.label.length&&!f.label.every(l=>it.labels.some(x=>x.toLowerCase().includes(l))))return false;
+  if(f.p.length&&!f.p.includes((it.priority||'none').toLowerCase()))return false;
+  if(f.agent.length&&!f.agent.every(a=>briefOf(it).tasks.some(t=>t.agent.toLowerCase()===a)))return false;
+  if(f.is.includes('ready')&&!readyOf(it).ready)return false;
+  if(f.text.length){const hay=(it.id+' '+it.title+' '+it.labels.join(' ')+' '+it.body).toLowerCase();if(!f.text.every(t=>hay.includes(t)))return false}
+  return true;
+}
+const sortItems=a=>a.sort((x,y)=>prioRank(x.priority)-prioRank(y.priority)||naturalId(x.id).localeCompare(naturalId(y.id)));
+
+/* ═══════════════════════════ rendering: sidebar ═══════════════════════════ */
+function epicStats(e){
+  const its=S.db.items.filter(i=>i.epic===e.id&&i.status!=='dropped');
+  const done=its.filter(i=>i.status==='done').length;
+  return {total:its.length,done,open:its.length-done};
+}
+const EPIC_SORTS={file:{icon:'⇅',tip:'Epics in file order (click: sort by letter)'},id:{icon:'A→Z',tip:'Epics sorted by letter (click: sort by name)'},title:{icon:'a→z',tip:'Epics sorted by name (click: back to file order)'}};
+function epicsView(){
+  const m=S.prefs.epicSort,cmp=(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'});
+  if(m==='id')return [...S.db.epics].sort((a,b)=>cmp(a.id,b.id));
+  if(m==='title')return [...S.db.epics].sort((a,b)=>cmp(a.title,b.title)||cmp(a.id,b.id));
+  return S.db.epics;
+}
+function renderSide(){
+  if(!S.db){$('#side').innerHTML='';return}
+  const it=S.db.items,cnt=fn=>it.filter(fn).length,plain=!S.nav.epic&&!S.nav.label;
+  const nav=(k,t,n,ic)=>`<button class="nav ${S.nav.tab===k&&plain?'on':''}" data-act="nav" data-tab="${k}">${ic}<span class="t">${t}</span><span class="n">${n}</span></button>`;
+  const labels={};it.forEach(i=>i.labels.forEach(l=>labels[l]=(labels[l]||0)+1));
+  $('#side').innerHTML=
+    nav('all','All stories',it.length,'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>')+
+    nav('active','Active',cnt(i=>['todo','doing','blocked'].includes(i.status)),stIcon('doing'))+
+    nav('backlog','Backlog',cnt(i=>i.status==='backlog'),stIcon('backlog'))+
+    nav('done','Done',cnt(i=>!isOpen(i)),stIcon('done'))+
+    `<div class="sec">Agents</div>`+
+    nav('ready','Ready for agents',cnt(i=>isOpen(i)&&readyOf(i).ready),boltIcon(true))+
+    nav('nobrief','Needs a brief',cnt(i=>isOpen(i)&&!readyOf(i).ready),boltIcon(false))+
+    nav('team','Team',S.db.team.agents.length,`<span class="avs">${S.db.team.agents.slice(0,3).map(a=>avatar(a.id)).join('')||'<span class="av miss">?</span>'}</span>`)+
+    `<div class="sec">Epics<button class="esort" data-act="epic-sort" title="${esc((EPIC_SORTS[S.prefs.epicSort]||EPIC_SORTS.file).tip)}">${(EPIC_SORTS[S.prefs.epicSort]||EPIC_SORTS.file).icon}</button><button data-act="new-epic" title="New epic">+</button></div>`+
+    epicsView().map(e=>{const st=epicStats(e);
+      return `<button class="nav ${S.nav.epic===e.id?'on':''}" data-act="nav" data-epic="${esc(e.id)}" title="${esc(e.title)}">${ring(st.total?st.done/st.total:0)}<span class="eid">${esc(e.id)}</span><span class="t">${esc(e.title)}</span><span class="n">${st.open}</span></button>`}).join('')+
+    (Object.keys(labels).length?`<div class="sec">Labels</div>`+Object.entries(labels).sort((a,b)=>b[1]-a[1]).map(([l,n])=>
+      `<button class="nav ${S.nav.label===l?'on':''}" data-act="nav" data-label="${esc(l)}"><span class="t"># ${esc(l)}</span><span class="n">${n}</span></button>`).join(''):'');
+}
+
+/* ═══════════════════════════ rendering: main ═══════════════════════════ */
+function progHtml(it){
+  const tp=taskProgress(it.body);
+  return tp.total?`<span class="prog" title="${tp.kind==='tasks'?'agent tasks done':'checks ticked'}"><span class="bar"><i style="width:${tp.done/tp.total*100}%"></i></span>${tp.done}/${tp.total}</span>`:'';
+}
+function rowHtml(it){
+  const b=briefOf(it),r=readyOf(it),late=it.due&&isOpen(it)&&it.due<today();
+  return `<div class="row ${it.status} ${S.sel===it.id?'sel':''}" data-id="${esc(it.id)}" data-act="open">
+    <span class="ibtn" data-act="prio" data-id="${esc(it.id)}" title="Priority">${prIcon(it.priority)}</span>
+    <span class="id">${esc(it.id)}</span>
+    <span class="ibtn" data-act="status" data-id="${esc(it.id)}" title="Status">${stIcon(it.status)}</span>
+    <span class="ti">${esc(it.title)}</span>
+    ${progHtml(it)}${avatars(b)}
+    ${isOpen(it)?`<span title="${r.ready?'Ready for agents':'Brief '+r.pass+'/'+r.list.length}">${boltIcon(r.ready)}</span>`:''}
+    ${it.labels.slice(0,2).map(l=>`<span class="chip">${esc(l)}</span>`).join('')}
+    <span class="chip ep">${esc(it.epic)}</span>
+    <span class="due ${late?'late':''}">${it.due?esc(it.due.slice(5)):''}</span></div>`;
+}
+function groupsOf(items){
+  const g=S.prefs.group,out=[];
+  if(g==='status')STATUSES.forEach(s=>out.push({key:'status:'+s.id,label:s.label,icon:stIcon(s.id),items:items.filter(i=>i.status===s.id)}));
+  else if(g==='epic')epicsView().forEach(e=>{const st=epicStats(e);out.push({key:'epic:'+e.id,label:e.id+' · '+e.title,icon:ring(st.total?st.done/st.total:0),items:items.filter(i=>i.epic===e.id)})});
+  else [...PRIOS.map(p=>p.id),''].forEach(p=>out.push({key:'p:'+p,label:p?p+' · '+PRIOS.find(x=>x.id===p).label:'No priority',icon:prIcon(p),items:items.filter(i=>i.priority===p)}));
+  return out.filter(g=>g.items.length);
+}
+function viewTitle(){
+  const {tab,epic:e,label}=S.nav;
+  if(e)return epic(e)?epic(e).id+' · '+epic(e).title:'Epic';
+  if(label)return '# '+label;
+  return {all:'All stories',active:'Active',backlog:'Backlog',done:'Done',ready:'Ready for agents',nobrief:'Needs a brief',team:'Agent team'}[tab];
+}
+function renderMain(){
+  const c=$('#content'),keep=c.scrollTop;
+  if(!S.db){
+    c.innerHTML=`<div class="empty"><h2>Open your backlog</h2><p>The database is one markdown file; stories inside it are briefs for a team of agents.</p>
+      <div class="acts"><button class="btn pri" data-act="open-file">Open backlog.md…</button><button class="btn" data-act="reopen">Reopen last file</button>
+      <button class="btn" data-act="sample">Start with the sample team</button></div>
+      <p style="margin-top:22px;font-size:12px">You can also drag a .md file onto this window.</p></div>`;
+    $('#viewTitle').textContent='Backlog';$('#viewSub').textContent='';$('#epicBar').innerHTML='';return;
+  }
+  $('#viewTitle').textContent=viewTitle();
+  const onTeam=S.nav.tab==='team'&&!S.nav.epic&&!S.nav.label;
+  $('#groupSel').classList.toggle('hidden',onTeam||S.prefs.view==='board');$('#viewSeg').classList.toggle('hidden',onTeam);
+  if(onTeam){$('#epicBar').innerHTML='';$('#epicBar').className='';$('#viewSub').textContent=S.db.team.agents.length+' agents';renderTeam(c);return}
+  const f=parseQuery(S.q),items=sortItems(S.db.items.filter(i=>matches(i,f)));
+  $('#viewSub').textContent=items.length+' stor'+(items.length===1?'y':'ies');
+  $('#vList').classList.toggle('on',S.prefs.view==='list');$('#vBoard').classList.toggle('on',S.prefs.view==='board');
+  $('#groupSel').value=S.prefs.group;
+  const eb=$('#epicBar'),ce=S.nav.epic&&epic(S.nav.epic);
+  eb.className=ce?'epicbar':'';
+  eb.innerHTML=ce?`<span class="ibtn">${stIcon(ce.status)}</span><div class="g">${esc(ce.goal||'No goal set.')}</div><button class="btn sm" data-act="edit-epic" data-id="${esc(ce.id)}">Edit epic</button>`:'';
+  if(S.prefs.view==='board'){
+    const cols=STATUSES.filter(s=>s.id!=='dropped'||items.some(i=>i.status==='dropped'));
+    c.innerHTML='<div class="board">'+cols.map(s=>{
+      const its=items.filter(i=>i.status===s.id);
+      return `<div class="col" data-col="${s.id}"><h3>${stIcon(s.id)}${s.label}<span class="c">${its.length}</span></h3><div class="cards">${its.map(i=>{const b=briefOf(i),r=readyOf(i);return `
+        <div class="card ${S.sel===i.id?'sel':''}" draggable="true" data-act="open" data-id="${esc(i.id)}"><div class="h">${prIcon(i.priority)}${esc(i.id)}<span style="margin-left:auto">${esc(i.epic)}</span></div>
+        <div>${esc(i.title)}</div><div class="meta">${isOpen(i)?boltIcon(r.ready):''}${avatars(b)}${progHtml(i)}${i.labels.slice(0,2).map(l=>`<span class="chip">${esc(l)}</span>`).join('')}</div></div>`}).join('')}</div></div>`}).join('')+'</div>';
+    S.visible=cols.flatMap(s=>items.filter(i=>i.status===s.id).map(i=>i.id));
+  }else{
+    const gs=groupsOf(items);S.visible=[];
+    c.innerHTML=gs.length?gs.map(g=>{
+      const shut=S.prefs.collapsed.includes(g.key)&&!S.q.trim()&&S.nav.tab!=='done';
+      if(!shut)g.items.forEach(i=>S.visible.push(i.id));
+      return `<div class="grp ${shut?'shut':''}" data-act="grp" data-key="${esc(g.key)}"><span class="car">▾</span>${g.icon}<span>${esc(g.label)}</span><span class="c">${g.items.length}</span></div>`+(shut?'':g.items.map(rowHtml).join(''))}).join('')
+      :`<div class="empty"><h2>Nothing here</h2><p>No story matches this view.</p></div>`;
+  }
+  c.scrollTop=keep;
+}
+
+/* ═══════════════════════════ team page ═══════════════════════════ */
+const MODELS=[['','inherit'],['sonnet','sonnet'],['opus','opus'],['haiku','haiku']];
+function renderTeam(c){
+  const ag=S.db.team.agents;
+  const used=id=>S.db.items.filter(i=>briefOf(i).tasks.some(t=>t.agent===id)).length;
+  c.innerHTML=`<div class="team">
+    <p class="intro">The agents your briefs assign tasks to. Each one becomes a Claude Code subagent (<span class="mono">.claude/agents/&lt;id&gt;.md</span>): the <b>description</b> tells the lead when to call it, the <b>instructions</b> are its system prompt. Story prompts stay short because the standing rules live here.</p>
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <button class="btn pri" data-act="agent-add">+ Add agent</button>
+      <button class="btn" data-act="agents-export">Export to .claude/agents…</button>
+      ${ag.length?'':'<button class="btn" data-act="team-default">Create the default team</button>'}
+    </div>
+    <div class="tgrid">${ag.map(a=>`
+      <div class="acard" data-agent="${esc(a.id)}">
+        <div class="top2">${avatar(a.id)}<span class="mono" style="color:var(--mute)">@${esc(a.id)}</span>
+          <input type="text" class="nm" data-a="name" value="${esc(a.name)}" placeholder="Display name">
+          <input type="color" data-a="color" value="${esc(/^#[0-9a-f]{6}$/i.test(a.color)?a.color:agentColor(a.id))}" title="Colour"></div>
+        <div style="display:flex;gap:8px">
+          <div style="flex:none"><label>Model</label><select data-a="model">${MODELS.map(([v,l])=>`<option value="${v}" ${a.model===v?'selected':''}>${l}</option>`).join('')}</select></div>
+          <div style="flex:1"><label>Tools (empty = all)</label><input type="text" data-a="tools" value="${esc(a.tools)}" placeholder="Read, Edit, Bash" style="width:100%"></div></div>
+        <label>Description: when the lead should use this agent</label><textarea data-a="description">${esc(a.description)}</textarea>
+        <label>Standing instructions (system prompt)</label><textarea class="sys" data-a="prompt">${esc(a.prompt)}</textarea>
+        <div class="foot">used in ${used(a.id)} stor${used(a.id)===1?'y':'ies'}<span style="flex:1"></span>
+          <button class="btn sm" data-act="agent-copy" data-id="${esc(a.id)}">Copy as file</button>
+          <button class="btn sm" data-act="agent-rename" data-id="${esc(a.id)}">Rename</button>
+          <button class="btn sm" data-act="agent-del" data-id="${esc(a.id)}" style="color:var(--bad)">Delete</button></div>
+      </div>`).join('')}</div></div>`;
+  $$('.acard textarea',c).forEach(t=>{if(!t.classList.contains('sys'))autosize(t)});
+}
+function agentFile(a){
+  const fm=['---','name: '+a.id,'description: '+(a.description||a.name).replace(/\s*\n\s*/g,' ')];
+  if(a.tools)fm.push('tools: '+a.tools);
+  if(a.model)fm.push('model: '+a.model);
+  return fm.join('\n')+'\n---\n\n'+(a.prompt||'You are '+a.name+'.')+'\n';
+}
+async function exportAgents(){
+  const ag=S.db.team.agents;if(!ag.length){toast('The team is empty');return}
+  if(!window.showDirectoryPicker){ag.forEach(a=>download(a.id+'.md',agentFile(a)));toast('Downloaded '+ag.length+' files: move them to .claude/agents/');return}
+  try{
+    let d=await showDirectoryPicker({mode:'readwrite',id:'agents'});
+    if(d.name!=='agents'){if(d.name!=='.claude')d=await d.getDirectoryHandle('.claude',{create:true});d=await d.getDirectoryHandle('agents',{create:true})}
+    const changed=[];
+    for(const a of ag){
+      try{const old=await(await(await d.getFileHandle(a.id+'.md')).getFile()).text();if(old!==agentFile(a))changed.push(a.id)}catch{}
+    }
+    if(changed.length&&!confirm('These agent files already exist with different content and will be overwritten:\n\n'+changed.map(x=>x+'.md').join('\n')+'\n\nContinue?'))return;
+    for(const a of ag){const w=await(await d.getFileHandle(a.id+'.md',{create:true})).createWritable();await w.write(agentFile(a));await w.close()}
+    toast('Wrote '+ag.length+' agent files to …/.claude/agents',4000);
+  }catch(e){if(e.name!=='AbortError')toast('Export failed: '+e.message,5000)}
+}
+function agentDialog(id){
+  const a=id?agent(id):null;
+  const m=modal(`<h2>${a?'Rename @'+esc(a.id):'New agent'}</h2><p class="lead">${a?'Task headings in every story are updated.':'Lowercase id, used in task headings (#### Task 1 · @id · …) and as the subagent name.'}</p>
+    <label>Id</label><input type="text" id="gI" value="${esc(a?a.id:'')}" placeholder="e.g. perf">
+    ${a?'':'<label>Display name</label><input type="text" id="gN" placeholder="e.g. Performance engineer">'}
+    <div class="mfoot"><button class="btn" id="gX">Cancel</button><button class="btn pri" id="gOk">${a?'Rename':'Add'}</button></div>`);
+  $('#gX',m.el).onclick=m.close;
+  const go=()=>{
+    const nid=$('#gI',m.el).value.trim().toLowerCase().replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'');
+    if(!nid)return;
+    if(agent(nid)&&(!a||nid!==a.id)){toast('@'+nid+' exists');return}
+    if(a){
+      const re=new RegExp('^(####\\s+Task\\s+\\d+\\s*[·:—–|-]\\s*@)'+a.id.replace(/[-]/g,'\\-')+'\\b','gm');
+      S.db.items.forEach(i=>{i.body=i.body.replace(re,'$1'+nid)});a.id=nid;
+    }else S.db.team.agents.push({id:nid,name:$('#gN',m.el).value.trim()||nid,description:'',model:'',tools:'',color:'',prompt:''});
+    S.db.hasTeam=true;m.close();touch();renderDetail();
+  };
+  $('#gOk',m.el).onclick=go;m.el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
+  setTimeout(()=>$('#gI',m.el).focus(),20);
+}
+
+/* ═══════════════════════════ rendering: detail ═══════════════════════════ */
+function readyHtml(b){
+  const c=checkBrief(b,teamIds());
+  return `<div class="ready ${c.ready?'ok':''}" id="readyBar">${boltIcon(c.ready)}${c.ready?'Ready for agents':'Brief '+c.pass+'/'+c.list.length}
+    <span class="chip" title="Inferred from the number of tasks: 0-1 = one agent, 2+ = lead + subagents">${runMode(b)==='team'?'Team run · '+b.tasks.length+' tasks':'Solo run'}</span>
+    <span class="checks">${c.list.map(x=>`<span class="ck ${x.ok?'ok':''}" title="${esc(x.hint)}">${x.ok?'✓':'○'} ${esc(x.label)}</span>`).join('')}</span></div>`;
+}
+const field=(k,label,hint,v)=>`<label class="field"><div class="fl">${label}<span>${hint}</span></div><textarea data-f="${k}" rows="1">${esc(v)}</textarea></label>`;
+function taskHtml(t,i,b){
+  const needs=t.needs.map(k=>b.tasks.findIndex(x=>x.k===k)+1).filter(n=>n>0).join(', ');
+  return `<div class="task ${t.status==='done'?'done':''}">
+    <div class="th"><span class="tn">${i+1}</span>
+      <button class="ibtn" data-act="task-status" data-k="${t.k}" title="Task status (click to cycle)">${stIcon(t.status)}</button>
+      <button class="apick" data-act="task-agent" data-k="${t.k}">${avatar(t.agent)}@${esc(t.agent)}</button>
+      <input class="tt" data-tf="title" data-k="${t.k}" value="${esc(t.title)}" placeholder="Short title">
+      <label class="needs" title="Earlier task numbers this one waits for">after <input data-tf="needs" data-k="${t.k}" value="${needs}" placeholder="–"></label>
+      <button class="ibtn" data-act="task-move" data-d="-1" data-k="${t.k}" title="Move up">↑</button>
+      <button class="ibtn" data-act="task-move" data-d="1" data-k="${t.k}" title="Move down">↓</button>
+      <button class="ibtn" data-act="task-del" data-k="${t.k}" title="Remove">✕</button></div>
+    <textarea data-tf="prompt" data-k="${t.k}" rows="2" placeholder="Prompt for @${esc(t.agent)}: what to do, which files, what to hand back.">${esc(t.prompt)}</textarea></div>`;
+}
+function waveHtml(b){
+  if(b.tasks.length<2)return '';
+  const w=waves(b),max=Math.max(...w);
+  return `<div class="wave">Run plan:${Array.from({length:max},(_,k)=>`<span class="w">${b.tasks.map((t,i)=>w[i]===k+1?avatar(t.agent):'').join('')} wave ${k+1}: ${b.tasks.map((t,i)=>w[i]===k+1?i+1:null).filter(Boolean).join(' + ')}</span>`).join(' → ')}</div>`;
+}
+function briefTab(it){
+  const b=S.brief;
+  return readyHtml(b)+
+    field('intro','Summary','for humans, optional',b.intro)+
+    field('goal','Goal','the outcome the agents optimise for',b.goal)+
+    field('context','Context','where things live, what exists, decisions taken',b.context)+
+    field('constraints','Constraints','what must be preserved or not touched',b.constraints)+
+    `<div class="fh">Tasks <span>one prompt per agent; "after" sets the order, the rest runs in parallel</span></div>`+
+    waveHtml(b)+b.tasks.map((t,i)=>taskHtml(t,i,b)).join('')+
+    `<button class="btn sm" data-act="task-add">+ Add task</button>`+
+    `<div style="height:14px"></div>`+
+    field('done','Done when','testable checks, one "- [ ]" per line',b.done)+
+    field('verify','Verify','commands or steps that prove it',b.verify)+
+    (b.other.length?`<div class="fh">Reference <span>other sections of the story (edit them in Markdown)</span></div>`+
+      b.other.map(o=>`<details class="refsec"><summary>${esc(o.head)}</summary><div class="md">${md(o.text)}</div></details>`).join(''):'');
+}
+const promptModeOf=(it,b)=>(S.promptFor===it.id&&S.promptMode)||runMode(b);
+function promptsTab(it){
+  const b=S.brief,c=checkBrief(b,teamIds());
+  const modes=[['team','Team (lead + subagents)'],['solo','Single agent'],['tasks','One prompt per task']];
+  const mode=promptModeOf(it,b);
+  let body='';
+  if(!b.tasks.length&&mode!=='solo')body=`<p class="hint">No task yet: add tasks in the Brief tab, or use ✨ Write brief.</p>`;
+  else if(mode==='team')body=pbox('Lead prompt',teamPrompt(it,b),'paste into Claude Code at the repo root');
+  else if(mode==='solo')body=pbox('Single-agent prompt',soloPrompt(it,b),'one session does every task in order');
+  else body=b.tasks.map((t,i)=>pbox(`Task ${i+1} · @${t.agent}${t.title?' · '+t.title:''}`,taskPrompt(it,b,t,i),'standalone, for a fresh session')).join('');
+  return `${c.ready?'':`<p class="hint">⚠ The brief is not complete (${c.pass}/${c.list.length}): prompts still work, but agents will guess what is missing.</p>`}
+    <div class="seg" style="margin-bottom:12px">${modes.map(([k,l])=>`<button class="${mode===k?'on':''}" data-act="pmode" data-v="${k}">${l}</button>`).join('')}</div>
+    ${mode==='team'?`<p class="hint">The lead delegates each task to its subagent with the Agent tool (export the team to <span class="mono">.claude/agents</span> first), runs independent tasks in parallel, verifies, then updates the story in <span class="mono">${esc(S.cfg.path)}</span>.</p>`:''}
+    ${it.model?`<p class="hint">Model chosen for this story: <b>${esc(it.model)}</b>. Single agent: start the session with <span class="mono">/model ${esc(it.model)}</span>. Team: the lead passes it to every subagent.</p>`:''}
+    ${body}`;
+}
+let promptStore=[];
+function pbox(title,text,sub){
+  promptStore.push(text);
+  return `<div class="pbox"><div class="ph">${esc(title)}<small>${esc(sub)}</small><span class="sp"></span><button class="btn sm pri" data-act="copy-prompt" data-i="${promptStore.length-1}">Copy</button></div><pre>${esc(text)}</pre></div>`;
+}
+function renderDetail(){
+  const d=$('#detail'),it=S.sel&&item(S.sel);
+  d.classList.toggle('open',!!it);
+  if(!it){d.innerHTML='';S.brief=null;return}
+  S.brief=parseBrief(it.body);promptStore=[];
+  const e=epic(it.epic),st=STATUSES.find(s=>s.id===it.status);
+  const dueLate=it.due&&isOpen(it)&&it.due<today();
+  const tabs=[['brief','Brief'],['prompts','Prompts'],['md','Markdown']];
+  d.innerHTML=`
+  <div class="dh"><span class="id">${esc(it.id)}</span><span class="sp"></span>
+    <button class="btn sm ai" data-act="ai-brief" title="Turn this story into an agent brief">✨ Write brief</button>
+    <button class="btn sm pri" data-act="copy-team" title="Copy the prompt for this story (single agent or team lead, see the Prompts tab)">${promptModeOf(it,parseBrief(it.body))==='team'?'Copy lead prompt':'Copy prompt'}</button>
+    <button class="ibtn" data-act="del" title="Delete story">🗑</button>
+    <button class="ibtn" data-act="close" title="Close (Esc)">✕</button></div>
+  <div class="db">
+    <input class="tinput" id="dTitle" value="${esc(it.title)}" placeholder="Title">
+    <div class="props">
+      <button class="prop" data-act="status" data-id="${esc(it.id)}">${stIcon(it.status)}${st.label}</button>
+      <button class="prop ${it.priority?'':'none'}" data-act="prio" data-id="${esc(it.id)}">${prIcon(it.priority)}${it.priority?it.priority+' · '+PRIOS.find(p=>p.id===it.priority).label:'Priority'}</button>
+      <button class="prop" data-act="epic" data-id="${esc(it.id)}"><span class="eid mono" style="font-size:11px;font-weight:600">${esc(it.epic)}</span>${esc(e?e.title:'?')}</button>
+      <button class="prop ${it.est?'':'none'}" data-act="est" data-id="${esc(it.id)}">Size ${esc(it.est||'–')}</button>
+      <button class="prop ${it.model?'':'none'}" data-act="model" data-id="${esc(it.id)}" title="Model for this story (overrides the agents' own model)">Model ${esc(it.model||'default')}</button>
+      <button class="prop ${it.ran?'':'none'}" data-act="ran" data-id="${esc(it.id)}" title="How the story was run">Ran ${esc(it.ran||'–')}</button>
+      <button class="prop ${it.cost?'':'none'}" data-act="cost" data-id="${esc(it.id)}" title="Cost of the run, from /cost">Cost ${esc(it.cost||'–')}</button>
+      <label class="prop ${it.due?'':'none'}" style="${dueLate?'color:var(--bad)':''}">Due <input type="date" id="dDue" value="${esc(it.due)}"></label>
+      ${it.labels.map(l=>`<span class="chip lbl"># ${esc(l)} <span class="x" data-act="rm-label" data-l="${esc(l)}">✕</span></span>`).join('')}
+      <button class="prop none" data-act="add-label" data-id="${esc(it.id)}">+ Label</button>
+    </div>
+    <div class="tabs">${tabs.map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="dtab" data-v="${k}">${l}</button>`).join('')}<span class="sp"></span>${progHtml(it)}</div>
+    <div id="dBodyHost">${S.tab==='brief'?briefTab(it):S.tab==='prompts'?promptsTab(it):
+      `<textarea class="body" id="dBody" spellcheck="false">${esc(it.body)}</textarea>`}</div>
+    <div class="hint" style="margin-top:24px;color:var(--faint)">${it.created?'Created '+esc(it.created)+' · ':''}${it.done?'Done '+esc(it.done):''}</div>
+  </div>`;
+  $$('#dBodyHost textarea',d).forEach(t=>t.id==='dBody'?(t.style.height=Math.max(380,t.scrollHeight+4)+'px'):autosize(t));
+}
+function renderAll(){renderSide();renderMain();renderDetail();paintSave()}
+function commitBrief(rerender){
+  const it=item(S.sel);if(!it||!S.brief)return;
+  it.body=buildBrief(S.brief);touch();
+  if(rerender)renderDetail();
+  else{const r=$('#readyBar');if(r)r.outerHTML=readyHtml(S.brief)}
+}
+
+/* ═══════════════════════════ prompts (no AI call: plain text you paste into an agent) ═══════════════════════════ */
+function briefContext(b,head='##'){
+  const L=[];
+  if(b.goal.trim())L.push(head+' Goal',b.goal.trim(),'');
+  if(b.context.trim())L.push(head+' Context',b.context.trim(),'');
+  if(b.constraints.trim())L.push(head+' Constraints',b.constraints.trim(),'');
+  return L;
+}
+function storyRef(it,b){
+  return `The story lives in ${S.cfg.path} under the heading "### ${it.id} · ${it.title}". Read CLAUDE.md, then only that story: run \`python3 ${S.cfg.path.replace(/backlog\.md$/,'backlog.py')} show ${it.id}\` (or grep its heading and read up to the next "### "); never the whole file`+
+    (b.other.length?`; its reference sections (${b.other.map(o=>o.head).join(', ')}) hold the detailed spec.`:'.');
+}
+function closingSteps(it,b,mode){
+  const rv=agent('reviewer'),review=rv&&!b.tasks.some(t=>t.agent==='reviewer')
+    ?['- Last, have the changes reviewed in a fresh context (Agent tool, subagent_type "reviewer"), fix what it reports, and say what you changed.']:[];
+  return ['## When finished',...review,
+    '- Run the Verify steps yourself and check every Done-when line against the real result, not against what an agent claimed.',
+    `- Update the story in ${S.cfg.path}: tick the Done-when lines that hold, set "status: done" on each finished task, and set the story's own "status:" to done (or doing if something remains), and add the meta line "ran: ${mode}" under it (the owner fills "cost:" from /cost). Change nothing else in that file.`,
+    '- Reply with: what was done (per task), what you verified with which output, what remains open.'];
+}
+function teamPrompt(it,b){
+  const w=waves(b),max=Math.max(1,...w),ids=[...new Set(b.tasks.map(t=>t.agent))];
+  const L=[`You lead a team of agents on story ${it.id} · ${it.title}.`,storyRef(it,b),'',...briefContext(b)];
+  L.push('## Team',...ids.map(id=>{const a=agent(id);return `- ${id}: ${a?a.name+(a.description?' — '+a.description:''):'(not defined in the team: use general-purpose and give it this role)'}`}),'');
+  L.push('## How to run',
+    ...(it.model?[`- Model: pass model="${it.model}" on every Agent call for this story (it overrides each agent's own model; the owner chose it).`]:[]),
+    '- Delegate each task below with the Agent tool, subagent_type = the agent id (definitions in .claude/agents/). If a definition is missing, use general-purpose and start the prompt with that agent\'s line from Team.',
+    '- Run the tasks of one wave in parallel (several Agent calls in a single message); start a wave only once the previous one has reported.',
+    '- Give each agent its prompt as written, plus what earlier agents reported that it needs (files, names, endpoints, decisions).',
+    '- Ask every agent to end with: files changed, commands run with their result, open questions.',
+    '- Do not do the tasks yourself. If an agent fails twice, finish the task yourself and say so.',
+    '- Plan: '+Array.from({length:max},(_,k)=>`wave ${k+1} = `+b.tasks.map((t,i)=>w[i]===k+1?`task ${i+1} (@${t.agent})`:null).filter(Boolean).join(' + ')).join('  →  '),'');
+  L.push('## Tasks');
+  b.tasks.forEach((t,i)=>{
+    const needs=t.needs.map(k=>b.tasks.findIndex(x=>x.k===k)+1).filter(n=>n>0);
+    L.push('',`### Task ${i+1} → @${t.agent}${t.title?' · '+t.title:''}${needs.length?'  (after task '+needs.join(', ')+')':''}${t.status==='done'?'  [already done, skip unless verification fails]':''}`,t.prompt.trim()||'(no prompt written: derive it from the goal)');
+  });
+  L.push('');
+  if(b.done.trim())L.push('## Done when',b.done.trim(),'');
+  if(b.verify.trim())L.push('## Verify',b.verify.trim(),'');
+  return [...L,...closingSteps(it,b,'team')].join('\n');
+}
+function soloPrompt(it,b){
+  const L=[`Implement story ${it.id} · ${it.title}.`,...(it.model?[`The owner chose model "${it.model}" for this story: if this session runs another model, say so before starting.`]:[]),storyRef(it,b),'',...briefContext(b)];
+  if(b.tasks.length){
+    L.push('## Steps (in order; each names the role whose rules apply)');
+    b.tasks.forEach((t,i)=>{const a=agent(t.agent);
+      L.push('',`### ${i+1}. As ${a?a.name:'@'+t.agent}${t.title?': '+t.title:''}${t.status==='done'?' [already done]':''}`,t.prompt.trim()||'(derive from the goal)');
+      if(a&&a.prompt)L.push('','Rules for this role:',a.prompt.split('\n').filter(l=>/^\s*-/.test(l)).join('\n'));
+    });
+    L.push('');
+  }else if(b.intro.trim())L.push('## Summary',b.intro.trim(),'');
+  if(b.done.trim())L.push('## Done when',b.done.trim(),'');
+  if(b.verify.trim())L.push('## Verify',b.verify.trim(),'');
+  return [...L,...closingSteps(it,b,'solo')].join('\n');
+}
+function taskPrompt(it,b,t,i){
+  const a=agent(t.agent);
+  const needs=t.needs.map(k=>{const j=b.tasks.findIndex(x=>x.k===k);return j>=0?`task ${j+1} (@${b.tasks[j].agent}${b.tasks[j].title?': '+b.tasks[j].title:''})`:null}).filter(Boolean);
+  const L=[];
+  if(a)L.push(`You are ${a.name} (@${a.id}).`,a.prompt?'\n'+a.prompt:'','');
+  L.push(`You work on task ${i+1} of ${b.tasks.length} of story ${it.id} · ${it.title}.`,storyRef(it,b),'',...briefContext(b));
+  L.push(`## Your task${t.title?': '+t.title:''}`,t.prompt.trim()||'(derive it from the goal)','');
+  if(needs.length)L.push(`This builds on ${needs.join(', ')}: assume it is done, and check its result in the code before starting.`,'');
+  L.push('Do only this task. Do not edit the backlog file.','End with: files changed, commands run with their result, open questions.');
+  return L.join('\n');
+}
+
+/* ── ✨ write a brief: Claude Code edits the file (no API call is made from this page) ── */
+const BRIEF_FORMAT=`#### Goal
+<the outcome in 1-3 sentences; what changes for the user>
+#### Context
+<where the code lives (real paths), what exists today, decisions already taken>
+#### Constraints
+<invariants to respect, what must not be touched>
+#### Task 1 · @<agent id> · <short title>
+needs: <optional: comma-separated numbers of EARLIER tasks it waits for>
+
+<self-contained prompt for that agent: imperative, names files/functions/endpoints, says what to hand back>
+#### Task 2 · @<agent id> · <short title>
+...
+#### Done when
+- [ ] <testable check>
+#### Verify
+<commands or manual steps>`;
+const teamList=()=>S.db.team.agents.map(a=>`- @${a.id} (${a.name}): ${a.description||'no description'}`).join('\n')||'- (no team defined: use @backend, @frontend, @tester)';
+function briefRequest(ids){
+  const its=ids.map(item).filter(Boolean);
+  return `Rewrite ${its.length===1?'story '+its[0].id+' ('+its[0].title+')':'these stories: '+its.map(i=>i.id).join(', ')} in ${S.cfg.path} as briefs for a team of agents.
+
+Read CLAUDE.md and the code the ${its.length===1?'story':'stories'} touch first, so tasks name real files, functions and commands.
+
+Inside each story, keep the heading and its meta lines (status, priority, …) unchanged. Below them, write these level-4 sections:
+
+${BRIEF_FORMAT}
+
+Agents available (use only these ids; tasks for different agents run in parallel unless "needs" orders them):
+${teamList()}
+
+Rules:
+- Keep every fact of the existing text. Existing sections that do not fit the format stay below, as their own #### sections (they are kept as reference).
+- Split work by agent: one task per agent and concern, usually 2-6 tasks; end with @tester and/or @reviewer when code changes.
+- Each task prompt must stand on its own: the agent sees only that prompt plus Goal / Context / Constraints.
+- Write in ${S.cfg.lang}. Use only #### and deeper headings inside a story.
+- Do not touch other stories, the team section, or any status.`;
+}
+function writeBriefDialog(id){
+  const it=item(id);if(!it)return;
+  const req=briefRequest([id]);
+  const m=modal(`<h2>✨ Write ${esc(it.id)} as an agent brief</h2>
+    <p class="lead">Goal, context and constraints, then one prompt per agent of your team, ordered by dependencies, then the checks that close the story. Existing text is kept as reference.</p>
+    <div class="opt"><b>With Claude Code</b> (it reads the code, so tasks name real files)
+      <p>Paste the request in Claude Code at the repo root. It edits <span class="mono">${esc(S.cfg.path)}</span>; this page reloads on its own when the file is open here.</p>
+      <button class="btn pri" id="wCopy">Copy request</button> <button class="btn sm" id="wShow">Show</button>
+      <pre id="wReq" class="hidden" style="white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;background:var(--code);padding:10px;border-radius:8px;max-height:300px;overflow:auto;margin-top:8px">${esc(req)}</pre></div>
+    <div class="mfoot"><span class="sp"></span><button class="btn" id="wX">Close</button></div>`,{wide:true});
+  $('#wX',m.el).onclick=m.close;
+  $('#wCopy',m.el).onclick=()=>copy(req,'Request copied: paste it in Claude Code');
+  $('#wShow',m.el).onclick=()=>$('#wReq',m.el).classList.toggle('hidden');
+}
+
+/* ═══════════════════════════ mutations ═══════════════════════════ */
+function setStatus(it,s){it.status=s;if(s==='done'){if(!it.done)it.done=today()}else it.done=''}
+function newItem(epicId,title,extra={}){
+  const e=epicId||S.nav.epic||(S.db.epics[0]&&S.db.epics[0].id);
+  if(!e){toast('Create an epic first');return null}
+  const it=Object.assign({id:nextId(S.db,e),title,epic:e,status:'todo',priority:'',labels:[],est:'',due:'',created:today(),done:'',body:''},extra);
+  S.db.items.push(it);return it;
+}
+function newItemDialog(){
+  if(!S.db){toast('Open or create a backlog first');return}
+  const m=modal(`<h2>New story</h2><p class="lead">A title is enough to start; the brief comes next.</p>
+    <input type="text" id="nT" placeholder="Title">
+    <label>Goal (optional)</label><textarea id="nG" style="min-height:60px" placeholder="The outcome, in a sentence or two"></textarea>
+    <label>Epic</label><select id="nE">${S.db.epics.map(e=>`<option value="${esc(e.id)}" ${e.id===S.nav.epic?'selected':''}>${esc(e.id)} · ${esc(e.title)}</option>`).join('')}</select>
+    <label>Priority</label><select id="nP"><option value="">None</option>${PRIOS.map(p=>`<option>${p.id}</option>`).join('')}</select>
+    <div class="mfoot"><span class="sp"><kbd>Ctrl Enter</kbd> create</span><button class="btn" id="nX">Cancel</button><button class="btn pri" id="nOk">Create</button></div>`);
+  const go=()=>{
+    const t=$('#nT',m.el).value.trim();if(!t)return;
+    const g=$('#nG',m.el).value.trim();
+    const it=newItem($('#nE',m.el).value,t,{priority:$('#nP',m.el).value,body:g?'#### Goal\n'+g:''});
+    m.close();if(!it)return;S.sel=it.id;S.tab='brief';touch();renderDetail();
+  };
+  $('#nOk',m.el).onclick=go;$('#nX',m.el).onclick=m.close;
+  m.el.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.target.id==='nT')){e.preventDefault();go()}});
+  setTimeout(()=>$('#nT',m.el).focus(),20);
+}
+function epicDialog(id){
+  const e=id?epic(id):null;
+  const m=modal(`<h2>${e?'Edit epic':'New epic'}</h2>
+    <label>Id (letters, prefix of story ids: A → A1, A2…)</label><input type="text" id="eI" value="${esc(e?e.id:freeEpicId(S.db))}" ${e?'disabled':''}>
+    <label>Title</label><input type="text" id="eT" value="${esc(e?e.title:'')}">
+    <label>Goal</label><textarea id="eG" style="min-height:70px">${esc(e?e.goal:'')}</textarea>
+    <label>Status</label><select id="eS">${STATUSES.map(s=>`<option value="${s.id}" ${e&&e.status===s.id?'selected':''}>${s.label}</option>`).join('')}</select>
+    <div class="mfoot">${e?'<button class="btn" id="eD" style="color:var(--bad);margin-right:auto">Delete</button>':''}<button class="btn" id="eX">Cancel</button><button class="btn pri" id="eOk">Save</button></div>`);
+  $('#eX',m.el).onclick=m.close;
+  if(e)$('#eD',m.el).onclick=()=>{
+    const n=S.db.items.filter(i=>i.epic===e.id).length;
+    if(n&&!confirm('Delete epic '+e.id+' and its '+n+' stories?'))return;
+    S.db.items=S.db.items.filter(i=>i.epic!==e.id);S.db.epics=S.db.epics.filter(x=>x!==e);
+    if(S.nav.epic===e.id)S.nav.epic=null;if(S.sel&&!item(S.sel))S.sel=null;m.close();touch();renderDetail();
+  };
+  $('#eOk',m.el).onclick=()=>{
+    const t=$('#eT',m.el).value.trim(),i=$('#eI',m.el).value.trim().replace(/[^A-Za-z]/g,'').toUpperCase();
+    if(!t||!i)return;
+    if(!e&&epic(i)){toast('Epic '+i+' exists');return}
+    const o=e||{id:i,body:''};if(!e)S.db.epics.push(o);
+    Object.assign(o,{title:t,goal:$('#eG',m.el).value.trim(),status:$('#eS',m.el).value});
+    m.close();touch();
+  };
+}
+
+/* ═══════════════════════════ actions (event delegation) ═══════════════════════════ */
+const findTask=k=>S.brief&&S.brief.tasks.find(t=>t.k===k);
+const ACT={
+  'epic-sort'(){const o=['file','id','title'];S.prefs.epicSort=o[(o.indexOf(S.prefs.epicSort)+1)%o.length];savePrefs();renderSide();if(S.prefs.group==='epic')renderMain()},
+  nav(el){S.nav={tab:el.dataset.tab||'all',epic:el.dataset.epic||null,label:el.dataset.label||null};renderAll()},
+  open(el){if(S.sel!==el.dataset.id)S.tab='brief';S.sel=el.dataset.id;renderMain();renderDetail()},
+  close(){S.sel=null;renderMain();renderDetail()},
+  grp(el){const k=el.dataset.key,c=S.prefs.collapsed,i=c.indexOf(k);i<0?c.push(k):c.splice(i,1);savePrefs();renderMain()},
+  view(el){S.prefs.view=el.dataset.v;savePrefs();renderMain()},
+  new(){newItemDialog()},
+  'new-epic'(){if(S.db)epicDialog()},'edit-epic'(el){epicDialog(el.dataset.id)},
+  'open-file'(){openFile()},save(){saveFile()},
+  async reopen(){if(!(await reopenLast()))toast('Could not reopen: use Open…')},
+  sample(){
+    const db=emptyDb();db.hasTeam=true;db.team.agents=DEFAULT_TEAM.map(a=>({...a}));
+    db.epics.push({id:'A',title:'First epic',status:'todo',goal:'What this epic is about',body:''});
+    db.items.push({id:'A1',title:'My first story',epic:'A',status:'todo',priority:'P2',labels:[],est:'',due:'',created:today(),done:'',body:'#### Goal\nDescribe the outcome.'});
+    S.db=db;S.fileName='backlog.md';S.handle=null;S.sel='A1';touch();renderAll();
+  },
+  settings(){settingsDialog()},
+  status(el){const it=item(el.dataset.id);if(!it)return;
+    menu(el,STATUSES.map(s=>({label:s.label,icon:stIcon(s.id),value:s.id})),v=>{setStatus(it,v);touch();renderDetail()})},
+  prio(el){const it=item(el.dataset.id);if(!it)return;
+    menu(el,[...PRIOS.map(p=>({label:p.id+' · '+p.label,icon:prIcon(p.id),value:p.id})),{label:'No priority',icon:prIcon(''),value:''}],v=>{it.priority=v;touch();renderDetail()})},
+  epic(el){const it=item(el.dataset.id);if(!it)return;
+    menu(el,S.db.epics.map(e=>({label:e.id+' · '+e.title,value:e.id})),v=>{if(v===it.epic)return;it.epic=v;it.id=nextId({items:S.db.items.filter(x=>x!==it)},v);S.sel=it.id;touch();renderDetail()},{search:true})},
+  model(el){const it=item(el.dataset.id);
+    menu(el,[{label:'Default (each agent\'s own)',value:''},...['sonnet','opus','haiku'].map(v=>({label:v,value:v}))],v=>{it.model=v;touch();renderDetail()},{allowNew:true,placeholder:'Model alias or id…'})},
+  ran(el){const it=item(el.dataset.id);
+    menu(el,[{label:'solo',value:'solo'},{label:'team',value:'team'},{label:'Not recorded',value:''}],v=>{it.ran=v;touch();renderDetail()})},
+  cost(el){const it=item(el.dataset.id);
+    menu(el,[{label:'Clear',value:''}],v=>{it.cost=v;touch();renderDetail()},{allowNew:true,placeholder:'e.g. $1.80 or 450k tokens (from /cost)'})},
+  est(el){const it=item(el.dataset.id);
+    menu(el,['XS','S','M','L','XL',''].map(v=>({label:v||'No size',value:v})),v=>{it.est=v;touch();renderDetail()})},
+  'add-label'(el){const it=item(el.dataset.id);
+    const all=[...new Set(S.db.items.flatMap(i=>i.labels))].filter(l=>!it.labels.includes(l));
+    menu(el,all.map(l=>({label:l,value:l})),v=>{const l=v.toLowerCase().replace(/\s+/g,'-');if(!it.labels.includes(l))it.labels.push(l);touch();renderDetail()},{allowNew:true,placeholder:'Add label…'})},
+  'rm-label'(el){const it=item(S.sel);it.labels=it.labels.filter(l=>l!==el.dataset.l);touch();renderDetail()},
+  dtab(el){S.tab=el.dataset.v;renderDetail()},
+  pmode(el){S.promptMode=el.dataset.v;S.promptFor=S.sel;renderDetail()},
+  'copy-prompt'(el){copy(promptStore[+el.dataset.i],'Prompt copied')},
+  'copy-team'(){const it=item(S.sel);if(!it)return;const b=parseBrief(it.body);
+    if(promptModeOf(it,b)==='team')copy(teamPrompt(it,b),'Lead prompt copied: paste it in Claude Code');
+    else copy(soloPrompt(it,b),'Single-agent prompt copied: paste it in Claude Code')},
+  'ai-brief'(){writeBriefDialog(S.sel)},
+  del(){const it=item(S.sel);if(!it||!confirm('Delete '+it.id+' · '+it.title+'?'))return;
+    S.db.items=S.db.items.filter(i=>i!==it);S.sel=null;touch();renderDetail()},
+  // brief editing
+  'task-add'(el){
+    const ids=teamIds();
+    const add=a=>{S.brief.tasks.push({k:'t'+(++taskSeq),agent:a,title:'',status:'todo',needs:[],prompt:''});commitBrief(true);
+      const tas=$$('textarea[data-tf=prompt]');tas.length&&tas[tas.length-1].focus()};
+    if(!ids.length){add('backend');return}
+    menu(el,S.db.team.agents.map(a=>({label:'@'+a.id+'  '+a.name,icon:avatar(a.id),value:a.id})),add);
+  },
+  'task-agent'(el){const t=findTask(el.dataset.k);
+    menu(el,S.db.team.agents.map(a=>({label:'@'+a.id+'  '+a.name,icon:avatar(a.id),value:a.id})),v=>{t.agent=v;commitBrief(true)},{search:true})},
+  'task-status'(el){const t=findTask(el.dataset.k);t.status={todo:'doing',doing:'done',done:'blocked',blocked:'todo'}[t.status];commitBrief(true)},
+  'task-move'(el){const ts=S.brief.tasks,i=ts.findIndex(t=>t.k===el.dataset.k),j=i+(+el.dataset.d);
+    if(j<0||j>=ts.length)return;[ts[i],ts[j]]=[ts[j],ts[i]];commitBrief(true)},
+  'task-del'(el){const t=findTask(el.dataset.k);
+    if(t.prompt.trim()&&!confirm('Remove task @'+t.agent+(t.title?' · '+t.title:'')+'?'))return;
+    S.brief.tasks=S.brief.tasks.filter(x=>x!==t);S.brief.tasks.forEach(x=>x.needs=x.needs.filter(k=>k!==t.k));commitBrief(true)},
+  // team
+  'agent-add'(){agentDialog()},'agent-rename'(el){agentDialog(el.dataset.id)},
+  'agent-del'(el){const a=agent(el.dataset.id);
+    const n=S.db.items.filter(i=>briefOf(i).tasks.some(t=>t.agent===a.id)).length;
+    if(!confirm('Remove @'+a.id+' from the team?'+(n?'\n'+n+' stories still assign tasks to it (they will show it as missing).':'')))return;
+    S.db.team.agents=S.db.team.agents.filter(x=>x!==a);touch()},
+  'agent-copy'(el){copy(agentFile(agent(el.dataset.id)),'Copied: save it as .claude/agents/'+el.dataset.id+'.md')},
+  'agents-export'(){exportAgents()},
+  'team-default'(){S.db.hasTeam=true;S.db.team.agents=DEFAULT_TEAM.map(a=>({...a}));touch()}
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const fn=ACT[el.dataset.act];if(!fn)return;
+  if(el.closest('.row,.card')&&el.dataset.act!=='open')e.stopPropagation();
+  fn(el,e);
+});
+document.addEventListener('input',e=>{
+  const t=e.target,it=S.sel&&item(S.sel);
+  if(t.id==='q'){S.q=t.value;renderMain();return}
+  if(t.dataset.a){const a=agent(t.closest('.acard').dataset.agent);if(a){a[t.dataset.a]=t.value;if(t.tagName==='TEXTAREA'&&!t.classList.contains('sys'))autosize(t);S.dirty=true;
+    clearTimeout(saveTimer);if(S.handle)saveTimer=setTimeout(()=>saveFile(true),700);paintSave()}return}
+  if(!it)return;
+  if(t.id==='dTitle'){it.title=t.value;touch()}
+  else if(t.id==='dBody'){it.body=t.value;touch()}
+  else if(t.dataset.f&&S.brief){S.brief[t.dataset.f]=t.value;autosize(t);commitBrief(false)}
+  else if(t.dataset.tf&&S.brief){
+    const tk=findTask(t.dataset.k);if(!tk)return;
+    if(t.dataset.tf==='needs')tk.needs=(t.value.match(/\d+/g)||[]).map(n=>S.brief.tasks[n-1]&&S.brief.tasks[n-1].k).filter(k=>k&&k!==tk.k);
+    else tk[t.dataset.tf]=t.value;
+    if(t.tagName==='TEXTAREA')autosize(t);
+    commitBrief(false);
+  }
+});
+document.addEventListener('change',e=>{
+  const t=e.target,it=S.sel&&item(S.sel);
+  if(t.id==='groupSel'){S.prefs.group=t.value;savePrefs();renderMain()}
+  else if(t.dataset.a){touch()}
+  else if(t.id==='dBody'&&it){it.body=demote(t.value);touch()}
+  else if(t.id==='dDue'&&it){it.due=t.value;touch();renderDetail()}
+  else if(t.dataset.tf==='needs'&&S.brief){commitBrief(true)}
+});
+// board drag & drop
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.card');if(c){e.dataTransfer.setData('text/plain',c.dataset.id);e.dataTransfer.effectAllowed='move'}});
+document.addEventListener('dragover',e=>{const c=e.target.closest&&e.target.closest('.col');$$('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));if(c){e.preventDefault();c.classList.add('over')}});
+document.addEventListener('drop',e=>{
+  const c=e.target.closest&&e.target.closest('.col');$$('.col.over').forEach(x=>x.classList.remove('over'));
+  if(!c)return;e.preventDefault();e.stopPropagation();
+  const it=item(e.dataTransfer.getData('text/plain'));if(it&&it.status!==c.dataset.col){setStatus(it,c.dataset.col);touch();renderDetail()}
+},true);
+
+/* keyboard */
+document.addEventListener('keydown',e=>{
+  const mod=e.ctrlKey||e.metaKey,typing=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();saveFile();return}
+  if(mod&&e.key.toLowerCase()==='k'){e.preventDefault();palette();return}
+  if(e.key==='Escape'){if(anyModal()||openMenu)return;if(typing){e.target.blur();return}if(S.sel)ACT.close();return}
+  if(typing||anyModal()||!S.db)return;
+  const k=e.key;
+  if(k==='/'){e.preventDefault();$('#q').focus()}
+  else if(k==='c'){e.preventDefault();newItemDialog()}
+  else if(k==='j'||k==='k'||k==='ArrowDown'||k==='ArrowUp'){
+    e.preventDefault();const v=S.visible;if(!v.length)return;
+    let i=v.indexOf(S.sel);i=(k==='j'||k==='ArrowDown')?Math.min(i+1,v.length-1):Math.max(i<0?0:i-1,0);
+    if(S.sel!==v[i])S.tab=S.tab==='md'?'brief':S.tab;
+    S.sel=v[i];renderMain();renderDetail();const r=$('.row.sel,.card.sel');r&&r.scrollIntoView({block:'nearest'});
+  }else if(S.sel&&item(S.sel)){
+    const props=$$('.props .prop');
+    if(k==='s'&&props[0]){e.preventDefault();ACT.status(props[0])}
+    else if(k==='p'&&props[1]){e.preventDefault();ACT.prio(props[1])}
+    else if(k==='b'){e.preventDefault();S.tab='brief';renderDetail()}
+    else if(k==='g'){e.preventDefault();S.tab='prompts';renderDetail()}
+    else if(k==='m'){e.preventDefault();S.tab='md';renderDetail()}
+    else if(k==='y'){e.preventDefault();ACT['copy-team']()}
+    else if(k==='w'){e.preventDefault();writeBriefDialog(S.sel)}
+    else if(k==='x'){e.preventDefault();const it=item(S.sel);setStatus(it,it.status==='done'?'todo':'done');touch();renderDetail()}
+  }
+});
+
+/* ═══════════════════════════ command palette ═══════════════════════════ */
+function palette(){
+  if(!S.db)return;
+  const goNav=tab=>()=>{S.nav={tab,epic:null,label:null};renderAll()};
+  const cmds=[
+    {t:'Create story',h:'c',f:newItemDialog},{t:'Create epic',f:()=>epicDialog()},
+    {t:'Go to: Ready for agents',f:goNav('ready')},{t:'Go to: Needs a brief',f:goNav('nobrief')},{t:'Go to: Agent team',f:goNav('team')},
+    {t:'✨ Copy Claude Code request: write briefs for every open story that is not ready',f:()=>{
+      const ids=S.db.items.filter(i=>isOpen(i)&&!readyOf(i).ready).map(i=>i.id);
+      if(!ids.length){toast('Every open story is ready');return}
+      copy(briefRequest(ids),'Request for '+ids.length+' stories copied: paste it in Claude Code')}},
+    {t:'Export the team to .claude/agents…',f:exportAgents},
+    {t:'View: list',f:()=>{S.prefs.view='list';savePrefs();renderMain()}},{t:'View: board',f:()=>{S.prefs.view='board';savePrefs();renderMain()}},
+    {t:'Save now',h:'Ctrl S',f:()=>saveFile()},{t:'Open another file…',f:openFile},{t:'Download a copy of the markdown',f:()=>download()},
+    {t:'Settings',f:settingsDialog},
+    {t:'Toggle theme',f:()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}];
+  if(S.sel&&item(S.sel)){
+    const id=S.sel;
+    cmds.unshift({t:'Copy prompt for '+id,h:'y',f:()=>ACT['copy-team']()},{t:'✨ Write '+id+' as an agent brief',h:'w',f:()=>writeBriefDialog(id)});
+    STATUSES.forEach(s=>cmds.push({t:'Set status: '+s.label,f:()=>{setStatus(item(id),s.id);touch();renderDetail()}}));
+    PRIOS.forEach(p=>cmds.push({t:'Set priority: '+p.id+' '+p.label,f:()=>{item(id).priority=p.id;touch();renderDetail()}}));
+  }
+  const m=modal('<input id="pQ" placeholder="Type a command, a story id or a title…"><div class="list" id="pL"></div>',{cls:'pal'});
+  m.veil.style.paddingTop='12vh';
+  let hi=0,list=[];
+  const draw=()=>{
+    const q=$('#pQ',m.el).value.trim().toLowerCase();
+    const its=q?S.db.items.filter(i=>(i.id+' '+i.title).toLowerCase().includes(q)).slice(0,8).map(i=>({t:i.id+'  '+i.title,icon:stIcon(i.status),f:()=>{S.sel=i.id;S.tab='brief';renderMain();renderDetail()}})):[];
+    list=[...its,...cmds.filter(c=>!q||c.t.toLowerCase().includes(q))].slice(0,40);
+    hi=Math.min(hi,Math.max(list.length-1,0));
+    $('#pL',m.el).innerHTML=list.map((c,i)=>`<div class="mi ${i===hi?'hi':''}" data-i="${i}">${c.icon||''}<span>${esc(c.t)}</span>${c.h?`<span class="hint">${c.h}</span>`:''}</div>`).join('')||'<div class="mi" style="color:var(--faint)">No match</div>';
+  };
+  const run=i=>{const c=list[i];if(c){m.close();setTimeout(c.f,0)}};
+  $('#pQ',m.el).oninput=()=>{hi=0;draw()};
+  $('#pQ',m.el).onkeydown=e=>{
+    if(e.key==='ArrowDown'){hi=Math.min(hi+1,list.length-1);draw();e.preventDefault()}
+    else if(e.key==='ArrowUp'){hi=Math.max(hi-1,0);draw();e.preventDefault()}
+    else if(e.key==='Enter')run(hi);
+  };
+  $('#pL',m.el).onclick=e=>{const d=e.target.closest('.mi');if(d&&d.dataset.i)run(+d.dataset.i)};
+  draw();setTimeout(()=>$('#pQ',m.el).focus(),10);
+}
+
+/* ═══════════════════════════ settings ═══════════════════════════ */
+function setTheme(t){if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;S.prefs.theme=t||'';savePrefs()}
+function settingsDialog(){
+  const m=modal(`<h2>Settings</h2><p class="lead">Stored in this browser only.</p>
+    <label>Path of the backlog file in the repo (used in prompts so agents can find and update the story)</label><input type="text" id="sP" value="${esc(S.cfg.path)}">
+    <label>Language of briefs</label><input type="text" id="sL" value="${esc(S.cfg.lang)}">
+    <label>Theme</label><select id="sT"><option value="">Follow system</option><option value="light" ${S.prefs.theme==='light'?'selected':''}>Light</option><option value="dark" ${S.prefs.theme==='dark'?'selected':''}>Dark</option></select>
+    <div class="mfoot"><button class="btn" id="sX">Cancel</button><button class="btn pri" id="sOk">Save</button></div>`);
+  $('#sX',m.el).onclick=m.close;
+  $('#sOk',m.el).onclick=()=>{
+    S.cfg={path:$('#sP',m.el).value.trim()||'product/backlog.md',lang:$('#sL',m.el).value.trim()||'English'};
+    lsSet(NS+'cfg',S.cfg);setTheme($('#sT',m.el).value);m.close();renderDetail();toast('Settings saved');
+  };
+}
+
+/* ═══════════════════════════ boot ═══════════════════════════ */
+(async function boot(){
+  if(S.prefs.theme)document.documentElement.dataset.theme=S.prefs.theme;
+  let cache=null;try{cache=localStorage.getItem(NS+'cache')}catch{}
+  if(!window.showOpenFilePicker)banner('This browser cannot edit files in place: use Chrome or Edge for auto-save. Here, Save downloads a copy.');
+  const h=await idb.get('handle');
+  if(h){
+    try{
+      if((await h.queryPermission({mode:'readwrite'}))==='granted'){
+        const f=await h.getFile();S.lastMod=f.lastModified;loadText(await f.text(),h.name,h);return;
+      }
+    }catch{}
+  }
+  if(cache){loadText(cache,h?h.name:'backlog.md',null);S.dirty=false;paintSave();
+    if(h)banner('Showing the last local copy. Reconnect to '+h.name+' for live saving.',[['Reconnect',async()=>{if(await reopenLast())banner();else toast('Permission denied')}]])}
+  else renderAll();
+})();
+</script>
+</body>
+</html>

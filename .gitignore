@@ -38,3 +38,7 @@ Thumbs.db
 
 # Local tooling downloads
 tools/
+
+# backlog.py atomic-write leftovers
+product/backlog*.tmp
+product/*.bak-*
