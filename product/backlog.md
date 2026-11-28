@@ -126,10 +126,12 @@ git ls-files | Select-String -Pattern '\.pem$|\.key$'   # nothing
 ```
 
 ### A2 · PC monitor and launcher
-status: backlog
+status: done
 priority: P2
 labels: setup, server
 created: 2026-11-28
+done: 2026-11-28
+ran: solo
 
 #### Goal
 A small window on the PC shows whether the server runs, whether the tablet is connected and a few useful numbers, and starts or stops the server in one click (desktop shortcut).
@@ -169,9 +171,9 @@ Start from the shortcut, open the app on the tablet, check the tablet line turns
 frees the port. Screenshot of the window.
 
 #### Done when
-- [ ] The desktop shortcut opens the monitor, which starts and stops the server in one click
-- [ ] The monitor shows server state, tablet connected / idle, GPU, jobs and library numbers
-- [ ] `/api/status` is tested; the monitor logic is tested without a display
+- [x] The desktop shortcut opens the monitor, which starts and stops the server in one click
+- [x] The monitor shows server state, tablet connected / idle, GPU, jobs and library numbers
+- [x] `/api/status` is tested; the monitor logic is tested without a display
 
 #### Verify
 ```powershell
@@ -627,11 +629,10 @@ created: 2026-11-28
 Needs A1 (HTTPS). Install the PWA from `https://gill:8443` (not the IP: YouTube refuses embeds on IP origins, see plan section 6).
 
 #### Goal
-The app installs on the tablet, appears in the YouTube app's Share menu, and the PC server starts from a desktop shortcut.
+The app installs on the tablet and appears in the YouTube app's Share menu (the desktop shortcut that starts the server is A2's).
 
 #### Done when
 - [ ] Share → Music Helper from the YouTube app opens the analysis of that video
-- [ ] scripts/start-server.ps1 and a desktop shortcut start the server
 
 ## E · MIDI (JUNO-DS88)
 status: backlog

@@ -3,6 +3,7 @@
 mh info                                  versions, compute device, data folder
 mh analyze <youtube link | audio file>   download if needed, analyze, print the chord sheet,
                                          write the Analysis JSON
+mh monitor                               window to start / stop the server and watch it
 """
 
 import argparse
@@ -13,10 +14,11 @@ from pathlib import Path
 
 from music_helper_server import __version__
 from music_helper_server.config import get_settings
-from music_helper_server.gpu import device_info
 
 
 def _info(_: argparse.Namespace) -> int:
+    from music_helper_server.gpu import device_info  # torch: slow to import
+
     dev = device_info()
     settings = get_settings()
     print(f"music-helper-server {__version__}")
@@ -83,6 +85,12 @@ def _analyze(args: argparse.Namespace) -> int:
     return 0
 
 
+def _monitor(args: argparse.Namespace) -> int:
+    from music_helper_server.monitor.window import main as monitor_main
+
+    return monitor_main(["--write-icon", args.write_icon] if args.write_icon else [])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mh", description="Music Helper analysis tools")
     parser.add_argument("--version", action="version", version=__version__)
@@ -106,6 +114,9 @@ def main(argv: list[str] | None = None) -> int:
         "--device", choices=["cpu", "cuda"], default=None, help="default: cuda if available"
     )
     an.set_defaults(func=_analyze)
+    mon = sub.add_parser("monitor", help="window to start / stop the server and watch it")
+    mon.add_argument("--write-icon", metavar="ICO", help="write the app icon (.ico) and exit")
+    mon.set_defaults(func=_monitor)
     args = parser.parse_args(argv)
     result: int = args.func(args)
     return result

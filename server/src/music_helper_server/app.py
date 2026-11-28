@@ -1,6 +1,8 @@
 """FastAPI application: the tablet's API (docs/plan-pc-backend.md section 3, stories C1/C2).
 
 GET    /api/health                  status, GPU, pending jobs, PC host name
+GET    /api/status                  for the PC monitor: uptime, GPU memory, jobs, library, LAN clients
+POST   /api/shutdown                stop the server gracefully (from this PC only: the monitor's Stop)
 POST   /api/songs        {url}      analyze a YouTube link -> 202 {job} (or 200 {song} if known)
 POST   /api/songs/upload (file)     analyze an uploaded audio/video file -> 202 {job}
 GET    /api/jobs/{id}               job state
@@ -13,11 +15,16 @@ DELETE /api/songs/{id}
 """
 
 import asyncio
+import contextlib
 import json
 import mimetypes
+import os
+import signal
 import socket
+import threading
+import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from music_helper_server import __version__
+from music_helper_server.activity import CONNECTED_S, Activity, is_local
 from music_helper_server.config import Settings, get_settings
 from music_helper_server.gpu import DeviceInfo, device_info
 from music_helper_server.jobs import FINAL, AnalyzerLike, Downloader, JobManager
@@ -45,6 +53,38 @@ class Health(BaseModel):
     gpu: str | None
     pending_jobs: int
     host: str  # PC name: YouTube refuses embeds on pages opened by IP address
+
+
+class ClientInfo(BaseModel):
+    ip: str
+    agent: str  # "Chrome · Android"
+    seen_s_ago: float
+    connected: bool  # seen in the last 30 s: the app is open on that device
+    requests: int
+
+
+class JobStats(BaseModel):
+    queued: int
+    running: int
+    done: int
+    failed: int
+    last_seconds: float | None  # analysis time of the last song (decode to done)
+    avg_seconds: float | None
+
+
+class Status(BaseModel):
+    version: str
+    pid: int
+    uptime_s: float
+    url: str  # what to open on the tablet
+    gpu: str | None
+    gpu_mem_used_mb: int | None  # whole GPU, all processes
+    gpu_mem_total_mb: int | None
+    jobs: JobStats
+    songs: int
+    data_mb: float  # library, YouTube cache, uploads
+    clients: list[ClientInfo]  # LAN devices seen in the last hour, most recent first
+    requests_per_minute: int  # not counting /api/status itself
 
 
 class Job(BaseModel):
@@ -118,11 +158,31 @@ def _device() -> DeviceInfo:
     return device_info()  # CUDA initialisation takes a moment: probe once per process
 
 
+def _gpu_memory_mb() -> tuple[int | None, int | None]:
+    if not _device().cuda:
+        return None, None
+    import torch
+
+    free, total = torch.cuda.mem_get_info()
+    return (total - free) // 2**20, total // 2**20
+
+
+def _folder_mb(path: Path) -> float:
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            with contextlib.suppress(OSError):
+                total += os.stat(os.path.join(root, f)).st_size
+    return round(total / 2**20, 1)
+
+
 def create_app(
     settings: Settings | None = None,
     analyzer_factory: Callable[[], AnalyzerLike] | None = None,
     downloader: Downloader | None = None,
+    shutdown: Callable[[], None] | None = None,
 ) -> FastAPI:
+    """`shutdown` stops the process (default: SIGINT to itself, which uvicorn handles gracefully)."""
     s = settings or get_settings()
     store = Store(s.data_dir)
     if analyzer_factory is None:
@@ -139,6 +199,18 @@ def create_app(
     app = FastAPI(title="Music Helper", version=__version__)
     app.state.store = store
     app.state.jobs = jobs
+    activity = Activity()
+    started = time.time()
+    folder_cache: dict[str, tuple[float, float]] = {}  # walking the data dir: at most every 30 s
+
+    @app.middleware("http")
+    async def record_client(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.url.path != "/api/status":  # the monitor's own polling
+            ip = request.client.host if request.client else "unknown"
+            activity.record(ip, request.headers.get("user-agent", ""))
+        return await call_next(request)
 
     def job_or_404(job_id: str) -> Job:
         job = jobs.get(job_id)
@@ -163,6 +235,46 @@ def create_app(
             pending_jobs=jobs.pending(),
             host=socket.gethostname().lower(),
         )
+
+    @app.get("/api/status")
+    def status() -> Status:
+        now = time.time()
+        cached = folder_cache.get("data")
+        if cached is None or now - cached[0] > 30:
+            folder_cache["data"] = cached = (now, _folder_mb(s.data_dir))
+        used, total = _gpu_memory_mb()
+        scheme = "https" if s.cert_files else "http"
+        return Status(
+            version=__version__,
+            pid=os.getpid(),
+            uptime_s=round(now - started, 1),
+            url=f"{scheme}://{socket.gethostname().lower()}:{s.port}/",
+            gpu=_device().gpu,
+            gpu_mem_used_mb=used,
+            gpu_mem_total_mb=total,
+            jobs=JobStats.model_validate(jobs.stats()),
+            songs=store.count(),
+            data_mb=cached[1],
+            clients=[
+                ClientInfo(
+                    ip=c.ip,
+                    agent=c.agent,
+                    seen_s_ago=round(now - c.last_seen, 1),
+                    connected=now - c.last_seen <= CONNECTED_S,
+                    requests=c.requests,
+                )
+                for c in activity.clients(now)
+            ],
+            requests_per_minute=activity.requests_per_minute(now),
+        )
+
+    @app.post("/api/shutdown", status_code=202)
+    def shutdown_server(request: Request) -> dict[str, str]:
+        if not (request.client and is_local(request.client.host)):
+            raise HTTPException(403, "only from this PC")
+        stop = shutdown or (lambda: signal.raise_signal(signal.SIGINT))
+        threading.Timer(0.2, stop).start()  # answer first
+        return {"status": "stopping"}
 
     @app.post("/api/songs", status_code=202)
     def analyze_link(req: AnalyzeRequest, response: Response) -> AnalyzeResponse:

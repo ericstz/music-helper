@@ -145,7 +145,7 @@ music_helper\
 │   └── tests\           golden tests, see section 7
 ├── web\                 Vite + React + TS (.node-version 24)
 ├── product\             backlog (dev-setup tooling): backlog.md, backlog-app.html, backlog.py
-├── scripts\             start-server.ps1 (desktop launcher), fetch-models.ps1, make-cert.ps1
+├── scripts\             install-shortcut.ps1 (desktop launcher: the PC monitor), fetch-models.ps1, make-cert.ps1
 ├── CLAUDE.md            stack, commands, rules for agents
 └── docs\plan-pc-backend.md
 ```
@@ -154,9 +154,10 @@ Model weights are downloaded by `scripts\fetch-models.ps1` into a gitignored fol
 
 ## 5. Running it day to day
 
-1. Switch the PC on, then double-click **"Music Helper server"** on the desktop
-   (`scripts\start-server.ps1`: `uv run --directory server music-helper-server`). Optional: start
-   at login with Task Scheduler.
+1. Switch the PC on, then double-click **"Music Helper"** on the desktop (story A2,
+   `scripts\install-shortcut.ps1`): the PC monitor opens and starts the server; it shows whether
+   the tablet is connected, GPU, analyses and library numbers, and the server log. Closing it
+   stops the server.
 2. On the tablet, open the installed **Music Helper** PWA. It shows "PC offline" until the server answers.
 3. Find a song in the YouTube app → Share → Music Helper.
 

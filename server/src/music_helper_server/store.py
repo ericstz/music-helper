@@ -110,6 +110,10 @@ class Store:
             row = c.execute("SELECT * FROM songs WHERE id = ?", (song_id,)).fetchone()
         return self._song(row) if row else None
 
+    def count(self) -> int:
+        with self._conn() as c:
+            return int(c.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
+
     def list(self) -> list[Song]:
         with self._conn() as c:
             rows = c.execute("SELECT * FROM songs ORDER BY created_at DESC").fetchall()

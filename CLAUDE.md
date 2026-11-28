@@ -29,6 +29,8 @@ uv run --directory server mh analyze "<youtube link | audio file>" [--simple] [-
 $env:MH_NETWORK_TESTS="1"; uv run --directory server pytest -q   # also the YouTube download test
 uv lock --directory server --upgrade-package yt-dlp              # when YouTube downloads break
 uv run --directory server music-helper-server   # start the server: https://gill:8443/ (0.0.0.0:8443)
+uv run --directory server mh monitor            # PC monitor (A2): start/stop the server, tablet, metrics
+.\scripts\install-shortcut.ps1                  # desktop shortcut "Music Helper" -> the monitor
 .\scripts\fetch-models.ps1                      # model weights -> server\models (sha256-checked)
 ```
 
@@ -73,7 +75,8 @@ v0.1:
   mkcert certificate covers `gill`. (`127.0.0.1` below is for API calls, scripts and tests.)
 
 - **`127.0.0.1`, never `localhost`**, in URLs and DSNs (IPv6 resolution can hang on Windows).
-- **Stop the dev server before `uv sync` / `uv add`**: a running process locks files on Windows.
+- **Stop the dev server before `uv sync` / `uv add`**: a running process locks files on Windows
+  (the monitor's Stop button, or close the monitor window).
 - **Correctness against a reference.** Audio/ML code is checked against a reference
   implementation with golden files (as `reference/` + `engine/src/test/resources/golden/` did for
   v0.1). Report measured numbers (accuracy, timings), not impressions.

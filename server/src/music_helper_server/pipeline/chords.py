@@ -46,12 +46,15 @@ IntArray = npt.NDArray[np.int64]
 
 def decode_audio(path: Path) -> FloatArray:
     """Any audio/video file -> mono float32 at 22.05 kHz, via ffmpeg."""
-    proc = subprocess.run(
-        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-ac", "1",
-         "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"],
-        capture_output=True,
-        check=False,
-    )  # fmt: skip
+    try:
+        proc = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-ac", "1",
+             "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"],
+            capture_output=True,
+            check=False,
+        )  # fmt: skip
+    except FileNotFoundError:
+        raise RuntimeError("ffmpeg not found on PATH (winget install Gyan.FFmpeg)") from None
     if proc.returncode != 0:
         raise RuntimeError(f"ffmpeg failed on {path.name}: {proc.stderr.decode(errors='replace')}")
     return np.frombuffer(proc.stdout, dtype=np.float32).copy()

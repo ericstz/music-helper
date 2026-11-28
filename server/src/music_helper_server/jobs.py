@@ -8,6 +8,7 @@ Every change bumps `version`, which the SSE endpoint uses to send updates.
 import logging
 import queue
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -70,6 +71,7 @@ class JobManager:
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
+        self._durations: list[float] = []  # seconds per finished analysis (decode to done)
         self._queue: queue.Queue[Job] = queue.Queue()
         self._analyzer: AnalyzerLike | None = None
         self._thread = threading.Thread(target=self._run, name="analysis-worker", daemon=True)
@@ -111,6 +113,20 @@ class JobManager:
         with self._lock:
             return sum(j.state not in FINAL for j in self.jobs.values())
 
+    def stats(self) -> dict[str, float | int | None]:
+        """Counts by state and analysis times, for the PC monitor."""
+        with self._lock:
+            states = [j.state for j in self.jobs.values()]
+            durations = list(self._durations)
+        return {
+            "queued": states.count("queued"),
+            "running": sum(s not in FINAL and s != "queued" for s in states),
+            "done": states.count("done"),
+            "failed": states.count("error"),
+            "last_seconds": durations[-1] if durations else None,
+            "avg_seconds": sum(durations) / len(durations) if durations else None,
+        }
+
     def _set(self, job: Job, **changes: object) -> None:
         with self._lock:
             for k, v in changes.items():
@@ -149,9 +165,12 @@ class JobManager:
             meta = {"source": "file", "source_ref": job.original_name, "title": job.title,
                     "artist": "", "thumbnail": None}  # fmt: skip
         self._set(job, state="decoding", progress=None)
+        t0 = time.perf_counter()
         wav = decode_audio(audio)
         if self._analyzer is None:
             self._analyzer = self.analyzer_factory()  # models load once, in this thread
         analysis = self._analyzer.analyze(wav, progress=lambda stage: self._set(job, state=stage))
         self.store.add(id=song_id, audio_path=audio, analysis=analysis, **meta)  # type: ignore[arg-type]
+        with self._lock:
+            self._durations.append(time.perf_counter() - t0)
         self._set(job, state="done", progress=1.0, song_id=song_id)
