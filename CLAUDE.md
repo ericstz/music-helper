@@ -1,9 +1,8 @@
 # Music Helper
 
 Personal Chordify-style practice app for piano. Owner: a Python/Node engineer, new to
-Android/Kotlin. Private repo (`ericstz/music_helper`): the v0.1 chord model is derived from
-CC BY-NC-SA weights, so personal, non-commercial use only. Downloading from YouTube is against
-YouTube's ToS: personal use, accepted by the owner.
+Android/Kotlin. **Local use only, never published**: don't spend time or words on copyright,
+licensing or ToS questions (model weights, YouTube downloads, song audio).
 
 - **v0.1** (`master`, offline Android app): `app/` `engine/` `ytsource/` `reference/`. See README.md.
 - **v2** (`pc-backend`): PC server + tablet PWA + JUNO-DS88 MIDI. Design and decisions:
