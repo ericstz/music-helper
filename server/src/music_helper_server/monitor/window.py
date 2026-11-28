@@ -28,6 +28,7 @@ from music_helper_server.monitor.core import (
     stop_server,
     tablet_view,
     usb_text,
+    web_build_note,
 )
 from music_helper_server.monitor.usb import UsbLink, ensure_reverse, find_adb
 
@@ -60,6 +61,7 @@ class Monitor:
         self.server = ServerProcess(
             cwd=server_dir if (server_dir / "pyproject.toml").exists() else None
         )
+        self.web_dir = server_dir.parent / "web"
 
         self.status: dict[str, Any] | None = None
         self.polling = False
@@ -100,6 +102,9 @@ class Monitor:
         self.state_label.pack(anchor="w")
         self.detail_label = tk.Label(title, text="", font=(FONT, 10), fg=MUTED, bg=BG)
         self.detail_label.pack(anchor="w")
+        self.warning_label = tk.Label(title, text="", font=(FONT, 10, "bold"), fg=WARM, bg=BG)
+        self.warning_label.pack(anchor="w")
+        self._check_web()
 
         bar = tk.Frame(r, bg=BG)
         bar.pack(fill="x", padx=20, pady=(4, 12))
@@ -178,7 +183,12 @@ class Monitor:
         if self.status is not None or self.server.alive():
             return
         self.stopping_since = None
+        self._check_web()
         self.server.start()
+
+    def _check_web(self) -> None:
+        """Warn when web/dist is missing or older than web/src (after a git pull)."""
+        self.warning_label.configure(text=web_build_note(self.web_dir) or "")
 
     def stop(self) -> None:
         if self.stopping_since is not None:
@@ -317,6 +327,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--write-icon", type=Path, metavar="ICO", help="write the app icon and exit"
     )
+    parser.add_argument(
+        "--minimized", action="store_true", help="open in the taskbar (the log-in shortcut)"
+    )
     args = parser.parse_args(argv)
     from music_helper_server.monitor.icon import ico_bytes, png_bytes, render
 
@@ -330,5 +343,7 @@ def main(argv: list[str] | None = None) -> int:
     icon = tk.PhotoImage(data=base64.b64encode(png_bytes(render(64))).decode())
     root.iconphoto(True, icon)
     Monitor(root)
+    if args.minimized:
+        root.iconify()
     root.mainloop()
     return 0

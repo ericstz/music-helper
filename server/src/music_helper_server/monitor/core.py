@@ -307,6 +307,31 @@ def keyboard_text(kb: dict[str, Any] | None) -> str:
     return f"{kb.get('port') or 'MIDI'} · {kb.get('error') or state}"
 
 
+# ------------------------------------------------------------------------ web build
+
+WEB_SOURCES = ("src", "public", "index.html", "package.json")
+
+
+def web_build_note(web: Path) -> str | None:
+    """What is wrong with the tablet app the server serves (web/dist), or None.
+
+    After a `git pull`, web/src can be newer than the build: the tablet would get the old app.
+    """
+    if not (web / "package.json").exists():
+        return None  # not a source checkout: nothing to compare
+    built = web / "dist" / "index.html"
+    if not built.exists():
+        return "The tablet app is not built: run scripts\\setup.ps1"
+    newest = 0.0
+    for name in WEB_SOURCES:
+        p = web / name
+        files = p.rglob("*") if p.is_dir() else [p]
+        newest = max([newest, *(f.stat().st_mtime for f in files if f.is_file())])
+    if newest > built.stat().st_mtime:
+        return "The tablet app is older than its source: run scripts\\setup.ps1"
+    return None
+
+
 # ------------------------------------------------------------------------ settings
 
 

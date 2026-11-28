@@ -30,7 +30,8 @@ $env:MH_NETWORK_TESTS="1"; uv run --directory server pytest -q   # also the YouT
 uv lock --directory server --upgrade-package yt-dlp              # when YouTube downloads break
 uv run --directory server music-helper-server   # start the server: https://gill:8443/ (0.0.0.0:8443)
 uv run --directory server mh monitor            # PC monitor (A2): start/stop the server, tablet, metrics
-.\scripts\install-shortcut.ps1                  # desktop shortcut "Music Helper" -> the monitor
+.\scripts\setup.ps1                           # setup / after git pull: uv sync, models, web build, cert, shortcuts
+.\scripts\install-shortcut.ps1                  # desktop + Start menu "Music Helper" -> the monitor (-AtLogin)
 .\scripts\fetch-models.ps1                      # model weights -> server\models (sha256-checked)
 ```
 

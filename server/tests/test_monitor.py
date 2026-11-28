@@ -25,6 +25,7 @@ from music_helper_server.monitor.core import (
     request_shutdown,
     stop_server,
     tablet_view,
+    web_build_note,
 )
 from music_helper_server.monitor.icon import ico_bytes, png_bytes, render
 
@@ -319,3 +320,21 @@ def test_usb_link_sets_up_adb_reverse_once() -> None:
     assert usb_text(ensure_reverse(8443, None, adb)).startswith("USB cable: adb not found")
     nothing = ensure_reverse(8443, "adb", lambda cmd: "List of devices attached" + NL)
     assert "not plugged in" in usb_text(nothing)
+
+
+def test_web_build_note(tmp_path: Path) -> None:
+    import os
+
+    web = tmp_path / "web"
+    assert web_build_note(web) is None  # no source checkout
+    (web / "src").mkdir(parents=True)
+    (web / "package.json").write_text("{}")
+    (web / "src" / "main.tsx").write_text("x")
+    assert "not built" in (web_build_note(web) or "")
+    (web / "dist").mkdir()
+    built = web / "dist" / "index.html"
+    built.write_text("<html>")
+    os.utime(built, (time.time() + 10, time.time() + 10))
+    assert web_build_note(web) is None
+    os.utime(web / "src" / "main.tsx", (time.time() + 20, time.time() + 20))
+    assert "older than its source" in (web_build_note(web) or "")

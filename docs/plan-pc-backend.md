@@ -145,7 +145,7 @@ music_helper\
 │   └── tests\           golden tests, see section 7
 ├── web\                 Vite + React + TS (.node-version 24)
 ├── product\             backlog (dev-setup tooling): backlog.md, backlog-app.html, backlog.py
-├── scripts\             install-shortcut.ps1 (desktop launcher: the PC monitor), fetch-models.ps1, make-cert.ps1
+├── scripts\             setup.ps1 (setup and update), install-shortcut.ps1 (launcher: the PC monitor), fetch-models.ps1, make-cert.ps1, firewall-rule.ps1
 ├── CLAUDE.md            stack, commands, rules for agents
 └── docs\plan-pc-backend.md
 ```
@@ -154,8 +154,8 @@ Model weights are downloaded by `scripts\fetch-models.ps1` into a gitignored fol
 
 ## 5. Running it day to day
 
-1. Switch the PC on, then double-click **"Music Helper"** on the desktop (story A2,
-   `scripts\install-shortcut.ps1`): the PC monitor opens and starts the server; it shows whether
+1. Switch the PC on, then open **"Music Helper"** (desktop or Start menu, or at log-in with
+   `scripts\setup.ps1 -AtLogin`; story A2): the PC monitor opens and starts the server; it shows whether
    the tablet is connected, GPU, analyses and library numbers, and the server log. Closing it
    stops the server.
 2. On the tablet, open **Music Helper (USB)** when the tablet is plugged into the PC (key-to-screen
